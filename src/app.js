@@ -13,6 +13,7 @@ const authRoutes = require("./routes/authroutes");
 // Rutas
 const clienteRoutes = require("./routes/clienteRoutes");
 const ordenRoutes = require("./routes/ordenRoutes");
+const visitaTecnicaRoutes = require("./routes/visitaTecnicaRoutes");
 const tecnicoRoutes = require("./routes/tecnicoRoutes");
 const reclamoRoutes = require("./routes/reclamoRoutes");
 const tipoServicioRoutes = require("./routes/tipoServicioRoutes");
@@ -79,9 +80,10 @@ const { authenticateToken, requireRole } = require("./middleware/auth");
 // Proteger rutas existentes (DESPUÉS de registrar authRoutes)
 app.use("/api/clientes", authenticateToken, clienteRoutes);
 app.use("/api/tecnicos", authenticateToken, tecnicoRoutes);
+app.use("/api/ordenes/:ordenId/visitas", authenticateToken, visitaTecnicaRoutes);
 app.use("/api/ordenes", authenticateToken, ordenRoutes);
 app.use("/api/reclamos", authenticateToken, reclamoRoutes);
-app.use("/api/usuarios", authenticateToken, usuarioRoutes);
+app.use("/api/usuarios", authenticateToken, requireRole("admin"), usuarioRoutes);
 
 
 app.use("/api/tipo-servicio", tipoServicioRoutes);
@@ -103,11 +105,11 @@ app.use((req, res) => {
   res.sendFile(path.join(__dirname, "../public/index.html"));
 });
 
-// Exportar la app sin iniciar el servidor si es entorno de pruebas
+// Solo iniciar servidor cuando se ejecuta directamente en Node (no en serverless)
 const PORT = process.env.PORT || 3000;
-if (process.env.NODE_ENV !== 'test') {
+if (require.main === module && process.env.NODE_ENV !== 'test') {
   app.listen(PORT, () => {
-    logger.info("Servidor corriendo en http://localhost:3000");
+    logger.info(`Servidor corriendo en http://localhost:${PORT}`);
   });
 }
 

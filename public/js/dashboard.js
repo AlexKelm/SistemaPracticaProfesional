@@ -171,8 +171,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Botón de cerrar sesión
   if (logoutBtn) {
     logoutBtn.addEventListener("click", () => {
-      localStorage.removeItem("user");
-      window.location.href = "/login";
+      logout(); // Llama a la función correcta de api.js
     });
   }
 
@@ -182,9 +181,3 @@ document.addEventListener("DOMContentLoaded", () => {
   // Actualizar cada 5 minutos
   setInterval(cargarProximasOrdenes, 5 * 60 * 1000);
 });
-
-//logout
-if (logoutBtn) {
-    logoutBtn.addEventListener("click", () => {
-      logout();
-    })};

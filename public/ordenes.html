@@ -42,6 +42,7 @@
                 <th>Prioridad</th>
                 <th>Fecha Creación</th>
                 <th>Fecha Servicio</th>
+                <th>Visitas</th>
                 <th>Acciones</th>
               </tr>
             </thead>
@@ -61,15 +62,24 @@
           </div>
           <form id="formNuevaOrden">
             <div class="form-group">
-              <label>Cliente:</label>
+              <label for="selectCliente">Cliente:</label>
+              <label class="select-busqueda-label" for="buscarClienteOrden">Filtrar clientes</label>
+              <input type="search" id="buscarClienteOrden" class="select-busqueda" placeholder="Nombre o razón social" autocomplete="off">
+              <p id="sinResultadosCliente" class="select-busqueda-mensaje" role="status" hidden></p>
               <select id="selectCliente" required></select>
             </div>
             <div class="form-group">
-              <label>Tipo de Servicio:</label>
+              <label for="selectTipoServicio">Tipo de Servicio:</label>
+              <label class="select-busqueda-label" for="buscarTipoServicio">Filtrar tipos de servicio</label>
+              <input type="search" id="buscarTipoServicio" class="select-busqueda" placeholder="Nombre del servicio" autocomplete="off">
+              <p id="sinResultadosTipoServicio" class="select-busqueda-mensaje" role="status" hidden></p>
               <select id="selectTipoServicio" required></select>
             </div>
             <div class="form-group">
-              <label>Técnico Asignado:</label>
+              <label for="selectTecnico">Técnico Asignado:</label>
+              <label class="select-busqueda-label" for="buscarTecnicoOrden">Filtrar técnicos</label>
+              <input type="search" id="buscarTecnicoOrden" class="select-busqueda" placeholder="Nombre o apellido" autocomplete="off">
+              <p id="sinResultadosTecnico" class="select-busqueda-mensaje" role="status" hidden></p>
               <select id="selectTecnico" required></select>
             </div>
             <div class="form-group">
@@ -122,6 +132,66 @@
             <button type="button" class="btn-close" id="btnCerrarVerOrden">&times;</button>
           </div>
           <div id="contenidoVerOrden"></div>
+        </div>
+      </div>
+
+      <div id="modalVisitas" class="modal" style="display:none;">
+        <div class="modal-content modal-visitas-content">
+          <div class="modal-header">
+            <h2 id="tituloVisitas">Visitas técnicas</h2>
+            <button type="button" class="btn-close" id="btnCerrarVisitas" aria-label="Cerrar">&times;</button>
+          </div>
+          <div id="estadoVisitas" class="visitas-mensaje" role="status" aria-live="polite"></div>
+          <div class="visitas-searchbar">
+            <label for="buscarVisita">Buscar visita</label>
+            <input type="search" id="buscarVisita" placeholder="Fecha, estado, dirección o descripción" autocomplete="off">
+          </div>
+          <div class="visitas-toolbar">
+            <button type="button" class="btn-primary" id="btnNuevaVisita">+ Nueva visita</button>
+          </div>
+          <div id="listaVisitas" class="visitas-lista"></div>
+          <form id="formVisita" class="form-visita" hidden>
+            <h3 id="tituloFormularioVisita">Nueva visita</h3>
+            <div class="visita-form-grid">
+              <div class="form-group">
+                <label for="fechaVisita">Fecha</label>
+                <input type="date" id="fechaVisita" required>
+              </div>
+              <div class="form-group">
+                <label for="estadoVisita">Estado</label>
+                <select id="estadoVisita" required>
+                  <option value="programada">Programada</option>
+                  <option value="en_proceso">En proceso</option>
+                  <option value="completada">Completada</option>
+                  <option value="cancelada">Cancelada</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="horaInicioVisita">Hora de inicio</label>
+                <input type="time" id="horaInicioVisita">
+              </div>
+              <div class="form-group">
+                <label for="horaCierreVisita">Hora de cierre</label>
+                <input type="time" id="horaCierreVisita">
+              </div>
+              <div class="form-group visita-campo-completo">
+                <label for="direccionVisita">Dirección</label>
+                <input type="text" id="direccionVisita" maxlength="255">
+              </div>
+              <div class="form-group">
+                <label for="descripcionVisita">Descripción</label>
+                <textarea id="descripcionVisita"></textarea>
+              </div>
+              <div class="form-group">
+                <label for="observacionesVisita">Observaciones</label>
+                <textarea id="observacionesVisita"></textarea>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn-primary" id="btnGuardarVisita">Guardar visita</button>
+              <button type="button" class="btn-secondary" id="btnCancelarVisita">Cancelar</button>
+            </div>
+          </form>
         </div>
       </div>
     </main>

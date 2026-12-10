@@ -52,6 +52,9 @@ async function create(data) {
     if (!nombre || !apellido) {
       throw new Error("Nombre y apellido son obligatorios");
     }
+    
+    // Iniciar transacción
+    await conn.beginTransaction();
 
     // 1) Crear persona del técnico
     const [personaResult] = await conn.execute(
@@ -65,8 +68,13 @@ async function create(data) {
       `INSERT INTO tecnico (persona_id) VALUES (?)`,
       [persona_id]
     );
+    
+    await conn.commit();
   } catch (error) {
+    await conn.rollback();
     throw error;
+  } finally {
+    if (conn.release) conn.release();
   }
 }
 
@@ -109,6 +117,7 @@ async function update(id, data) {
 async function remove(id) {
   const conn = await getConnection();
   try {
+    await conn.beginTransaction();
     logger.debug({ tecnicoId: id, type: typeof id }, "Intentando eliminar técnico");
     
     // 1) Obtener persona_id antes de eliminar
@@ -134,9 +143,13 @@ async function remove(id) {
     const [result] = await conn.execute("DELETE FROM persona WHERE id = ?", [persona_id]);
     logger.debug("Persona eliminada");
     
+    await conn.commit();
     return result;
   } catch (error) {
+    await conn.rollback();
     throw error;
+  } finally {
+    if (conn.release) conn.release();
   }
 }
 

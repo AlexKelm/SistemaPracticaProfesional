@@ -1,6 +1,13 @@
 // Cargar sidebar dinámicamente
 async function loadSidebar() {
   try {
+    let user = null;
+    try {
+      user = JSON.parse(localStorage.getItem('user') || 'null');
+    } catch (error) {
+      user = null;
+    }
+
     const response = await fetch('components/sidebar.html');
     const sidebarHTML = await response.text();
     
@@ -8,9 +15,13 @@ async function loadSidebar() {
     const container = document.querySelector('.dashboard-container');
     if (container) {
       container.insertAdjacentHTML('afterbegin', sidebarHTML);
+
+      if (!user || user.rol !== 'admin') {
+        document.querySelector('.sidebar-nav a[data-page="usuarios"]')?.closest('li')?.remove();
+      }
       
       // Marcar la página activa basándose en la URL actual
-      const currentPage = window.location.pathname.split('/').pop() || 'dashboard';
+      const currentPage = (window.location.pathname.split('/').pop() || 'dashboard').replace(/\.html$/, '');
       const activeLink = document.querySelector(`.sidebar-nav a[data-page="${currentPage}"]`);
       if (activeLink) {
         activeLink.classList.add('active');

@@ -260,7 +260,12 @@ DROP TABLE IF EXISTS `visita_tecnica`;
 CREATE TABLE `visita_tecnica` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `fecha_visita` date DEFAULT NULL,
-  `observacion` varchar(100) DEFAULT NULL,
+  `hora_inicio` time DEFAULT NULL,
+  `hora_cierre` time DEFAULT NULL,
+  `direccion` varchar(255) DEFAULT NULL,
+  `descripcion` text DEFAULT NULL,
+  `estado` varchar(30) NOT NULL DEFAULT 'programada',
+  `observaciones` text DEFAULT NULL,
   `orden_servicio_id` int(11) NOT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_visita_orden` (`orden_servicio_id`),

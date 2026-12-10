@@ -1,30 +1,17 @@
 const { getConnection } = require("../config/db");
 
-// Asegura que la tabla 'reclamos' exista (ya está definida en el esquema, pero mantenemos por compatibilidad)
-async function ensureTableExists(conn) {
-  // En el nuevo esquema la tabla ya se crea; esta función se deja vacía o se puede eliminar
-  // Si querés mantener auto-creación:
-  await conn.execute(`
-    CREATE TABLE IF NOT EXISTS reclamos (
-      id INT NOT NULL AUTO_INCREMENT,
-      detalles VARCHAR(400) DEFAULT NULL,
-      fecha DATE DEFAULT NULL,
-      PRIMARY KEY (id)
-    ) ENGINE=InnoDB;
-  `);
-}
-
 // Obtener todos los reclamos
 async function getAll() {
   const conn = await getConnection();
   try {
-    await ensureTableExists(conn);
     const [rows] = await conn.execute(
       `SELECT r.* FROM reclamos r`
     );
     return rows;
   } catch (error) {
     throw error;
+  } finally {
+    if (conn.release) conn.release();
   }
 }
 
@@ -32,7 +19,6 @@ async function getAll() {
 async function getById(id) {
   const conn = await getConnection();
   try {
-    await ensureTableExists(conn);
     const [rows] = await conn.execute(
       "SELECT * FROM reclamos WHERE id = ?",
       [id]
@@ -40,6 +26,8 @@ async function getById(id) {
     return rows[0];
   } catch (error) {
     throw error;
+  } finally {
+    if (conn.release) conn.release();
   }
 }
 
@@ -47,7 +35,6 @@ async function getById(id) {
 async function create(data) {
   const conn = await getConnection();
   try {
-    await ensureTableExists(conn);
     const { detalles, fecha } = data;
     
     if (!detalles) {
@@ -61,6 +48,8 @@ async function create(data) {
     );
   } catch (error) {
     throw error;
+  } finally {
+    if (conn.release) conn.release();
   }
 }
 
@@ -68,7 +57,6 @@ async function create(data) {
 async function update(id, data) {
   const conn = await getConnection();
   try {
-    await ensureTableExists(conn);
     const { detalles, fecha } = data;
     
     const updates = [];
@@ -88,6 +76,8 @@ async function update(id, data) {
     return result;
   } catch (error) {
     throw error;
+  } finally {
+    if (conn.release) conn.release();
   }
 }
 
@@ -95,7 +85,6 @@ async function update(id, data) {
 async function remove(id) {
   const conn = await getConnection();
   try {
-    await ensureTableExists(conn);
     const [result] = await conn.execute(
       "DELETE FROM reclamos WHERE id = ?",
       [id]
@@ -103,6 +92,8 @@ async function remove(id) {
     return result;
   } catch (error) {
     throw error;
+  } finally {
+    if (conn.release) conn.release();
   }
 }
 

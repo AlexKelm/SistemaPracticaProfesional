@@ -57,6 +57,9 @@ async function create(data) {
       throw new Error("Razón social y CUIT son obligatorios");
     }
 
+    // Iniciar transacción para garantizar la atomicidad
+    await conn.beginTransaction();
+
     // 1) Crear persona del cliente
     const [personaResult] = await conn.execute(
       `INSERT INTO persona (nombre, apellido, email, telefono) VALUES (?, ?, ?, ?)`,
@@ -70,9 +73,14 @@ async function create(data) {
       [persona_id, razon_social, cuit]
     );
     
+    await conn.commit();
     return result;
   } catch (error) {
+    await conn.rollback();
     throw error;
+  } finally {
+    // Asegurar que la conexión se libere al pool (si aplica en tu driver)
+    if (conn.release) conn.release();
   }
 }
 

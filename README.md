@@ -195,6 +195,29 @@ Después de iniciar el servidor, accede a:
 **Estados válidos:** `pendiente`, `en_proceso`, `completada`, `cancelada`  
 **Prioridades válidas:** `baja`, `media`, `alta`
 
+#### Visitas técnicas de una orden
+- `GET /api/ordenes/:ordenId/visitas` - Listar visitas de la orden
+- `POST /api/ordenes/:ordenId/visitas` - Crear una visita
+- `PUT /api/ordenes/:ordenId/visitas/:visitaId` - Actualizar una visita
+- `DELETE /api/ordenes/:ordenId/visitas/:visitaId` - Eliminar una visita
+
+Estos endpoints requieren autenticación JWT. El ID de la orden se toma de la URL; una visita solo puede actualizarse o eliminarse dentro de la orden a la que pertenece.
+
+**Body para crear una visita** (fecha obligatoria):
+```json
+{
+  "fecha_visita": "2026-12-10",
+  "hora_inicio": "09:30",
+  "hora_cierre": "11:00",
+  "direccion": "Calle 123",
+  "descripcion": "Revisión del equipo",
+  "estado": "programada",
+  "observaciones": "Coordinar acceso con el cliente"
+}
+```
+
+Los estados de visita válidos son `programada`, `en_proceso`, `completada` y `cancelada`. Para instalaciones que ya tienen la tabla anterior, aplicar una sola vez [docs/migracion-visitas-tecnicas.sql](docs/migracion-visitas-tecnicas.sql).
+
 ### Técnicos
 - `GET /api/tecnicos` - Obtener todos los técnicos
 - `GET /api/tecnicos/:id` - Obtener técnico por ID

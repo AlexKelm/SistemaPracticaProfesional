@@ -2,6 +2,13 @@ document.addEventListener('DOMContentLoaded', async function() {
   var calendarEl = document.getElementById('calendar');
   var eventList = document.getElementById('eventList');
 
+  function normalizarTextoBusqueda(texto) {
+    return String(texto ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase();
+  }
+
   // Obtener órdenes del backend
   const response = await fetchWithAuth("/api/ordenes");
   const ordenes = await response.json();
@@ -41,21 +48,48 @@ document.addEventListener('DOMContentLoaded', async function() {
     return `${dia}/${mes}/${anio}`;
   }
 
-  // Mostrar las órdenes en la lista lateral
-  eventList.innerHTML = "";
-  // Ordenar las órdenes por fecha de servicio, las más cercanas primero
-  ordenes.sort((a, b) => {
-    const fechaA = new Date(a.fecha_servicio);
-    const fechaB = new Date(b.fecha_servicio);
-    return fechaA - fechaB;
-  });
+  function renderizarListaCitas(consulta = "") {
+    const termino = normalizarTextoBusqueda(consulta.trim());
+    const coincidencias = ordenes
+      .filter((orden) => {
+        const campos = [
+          orden.id,
+          orden.razon_social,
+          orden.descripcion,
+          orden.observacion,
+          orden.fecha_servicio,
+          formatearFecha(orden.fecha_servicio)
+        ];
+        return normalizarTextoBusqueda(campos.join(" ")).includes(termino);
+      })
+      .sort((a, b) => {
+        const fechaA = a.fecha_servicio ? new Date(a.fecha_servicio).getTime() : Number.POSITIVE_INFINITY;
+        const fechaB = b.fecha_servicio ? new Date(b.fecha_servicio).getTime() : Number.POSITIVE_INFINITY;
+        return fechaA - fechaB;
+      });
 
-  ordenes.forEach(o => {
-    const fecha = formatearFecha(o.fecha_servicio);
-    const li = document.createElement('li');
-    li.innerHTML = `<strong>${fecha}</strong> – Orden #${o.id} (${o.descripcion || o.observacion || "Sin descripción"})`;
-    eventList.appendChild(li);
-  });
+    eventList.replaceChildren();
+    if (coincidencias.length === 0) {
+      const vacio = document.createElement("li");
+      vacio.textContent = termino ? "No hay citas que coincidan con la búsqueda." : "No hay citas registradas.";
+      eventList.appendChild(vacio);
+      return;
+    }
+
+    coincidencias.forEach((orden) => {
+      const li = document.createElement("li");
+      const fecha = document.createElement("strong");
+      fecha.textContent = formatearFecha(orden.fecha_servicio) || "Sin fecha";
+      li.append(fecha, document.createTextNode(
+        ` – Orden #${orden.id} (${orden.descripcion || orden.observacion || "Sin descripción"})`
+      ));
+      eventList.appendChild(li);
+    });
+  }
+
+  const filtroCitas = document.getElementById("buscarCitaAgenda");
+  filtroCitas.addEventListener("input", () => renderizarListaCitas(filtroCitas.value));
+  renderizarListaCitas();
   //logout
     const logoutBtn = document.getElementById("logoutBtn");
   if (logoutBtn) {
