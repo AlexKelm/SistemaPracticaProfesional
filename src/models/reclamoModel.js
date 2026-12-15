@@ -1,11 +1,52 @@
-const { getConnection } = require("../config/db");
+const { getConnection, pool } = require("../config/db");
+
+function validationError(message, statusCode = 400) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+function normalizeVisitId(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw validationError("visita_tecnica_id debe ser un entero positivo");
+  }
+  return id;
+}
+
+async function validateVisitAssociation(conn, reclamoId, visitId) {
+  if (visitId === null) return;
+
+  const [visitas] = await conn.execute(
+    "SELECT id, orden_servicio_id FROM visita_tecnica WHERE id = ?",
+    [visitId]
+  );
+  if (!visitas.length) {
+    throw validationError("La visita técnica seleccionada no existe", 404);
+  }
+
+  if (reclamoId !== null) {
+    const [ordenes] = await conn.execute(
+      "SELECT id FROM orden_servicio WHERE reclamos_id = ?",
+      [reclamoId]
+    );
+    if (ordenes.length && !ordenes.some((orden) => Number(orden.id) === Number(visitas[0].orden_servicio_id))) {
+      throw validationError("La visita técnica debe pertenecer a una orden vinculada al reclamo");
+    }
+  }
+}
 
 // Obtener todos los reclamos
 async function getAll() {
   const conn = await getConnection();
   try {
     const [rows] = await conn.execute(
-      `SELECT r.* FROM reclamos r`
+      `SELECT r.*, v.fecha_visita, v.estado AS visita_estado,
+              v.orden_servicio_id
+       FROM reclamos r
+       LEFT JOIN visita_tecnica v ON v.id = r.visita_tecnica_id
+       ORDER BY r.fecha DESC, r.id DESC`
     );
     return rows;
   } catch (error) {
@@ -20,7 +61,11 @@ async function getById(id) {
   const conn = await getConnection();
   try {
     const [rows] = await conn.execute(
-      "SELECT * FROM reclamos WHERE id = ?",
+      `SELECT r.*, v.fecha_visita, v.estado AS visita_estado,
+              v.orden_servicio_id
+       FROM reclamos r
+       LEFT JOIN visita_tecnica v ON v.id = r.visita_tecnica_id
+       WHERE r.id = ?`,
       [id]
     );
     return rows[0];
@@ -35,16 +80,17 @@ async function getById(id) {
 async function create(data) {
   const conn = await getConnection();
   try {
-    const { detalles, fecha } = data;
-    
-    if (!detalles) {
-      throw new Error("detalles es obligatorio");
+    const { detalles, fecha } = data || {};
+    if (typeof detalles !== "string" || !detalles.trim()) {
+      throw validationError("detalles es obligatorio");
     }
+    const visitaId = normalizeVisitId(data && data.visita_tecnica_id);
+    await validateVisitAssociation(conn, null, visitaId);
 
-    await conn.execute(
-      `INSERT INTO reclamos (detalles, fecha)
-       VALUES (?, ?)`,
-      [detalles, fecha ? new Date(fecha) : new Date()]
+    return await conn.execute(
+      `INSERT INTO reclamos (detalles, fecha, visita_tecnica_id)
+       VALUES (?, ?, ?)`,
+      [detalles.trim(), fecha || new Date(), visitaId]
     );
   } catch (error) {
     throw error;
@@ -57,12 +103,33 @@ async function create(data) {
 async function update(id, data) {
   const conn = await getConnection();
   try {
-    const { detalles, fecha } = data;
-    
+    const { detalles, fecha } = data || {};
     const updates = [];
     const valores = [];
-    if (detalles !== undefined) { updates.push('detalles = ?'); valores.push(detalles); }
+    if (detalles !== undefined) {
+      if (typeof detalles !== "string" || !detalles.trim()) {
+        throw validationError("detalles debe ser texto no vacío");
+      }
+      updates.push("detalles = ?");
+      valores.push(detalles.trim());
+    }
     if (fecha !== undefined) { updates.push('fecha = ?'); valores.push(fecha); }
+    if (data && Object.prototype.hasOwnProperty.call(data, "visita_tecnica_id")) {
+      const visitaId = normalizeVisitId(data.visita_tecnica_id);
+      const [existing] = await conn.execute(
+        "SELECT visita_tecnica_id FROM reclamos WHERE id = ?",
+        [id]
+      );
+      if (!existing.length) return { affectedRows: 0 };
+      const currentVisitId = existing[0].visita_tecnica_id === null
+        ? null
+        : Number(existing[0].visita_tecnica_id);
+      if (currentVisitId !== visitaId) {
+        await validateVisitAssociation(conn, id, visitaId);
+      }
+      updates.push("visita_tecnica_id = ?");
+      valores.push(visitaId);
+    }
 
     if (updates.length === 0) {
       return { affectedRows: 0 };
@@ -73,6 +140,10 @@ async function update(id, data) {
       `UPDATE reclamos SET ${updates.join(', ')} WHERE id = ?`,
       valores
     );
+    if (result.affectedRows === 0) {
+      const [existing] = await conn.execute("SELECT id FROM reclamos WHERE id = ?", [id]);
+      if (existing.length) return { ...result, affectedRows: 1 };
+    }
     return result;
   } catch (error) {
     throw error;
@@ -83,14 +154,30 @@ async function update(id, data) {
 
 // Eliminar reclamo
 async function remove(id) {
-  const conn = await getConnection();
+  const conn = await pool.getConnection();
+  let transactionStarted = false;
   try {
+    await conn.beginTransaction();
+    transactionStarted = true;
+    await conn.execute(
+      "UPDATE orden_servicio SET reclamos_id = NULL WHERE reclamos_id = ?",
+      [id]
+    );
     const [result] = await conn.execute(
       "DELETE FROM reclamos WHERE id = ?",
       [id]
     );
+    await conn.commit();
+    transactionStarted = false;
     return result;
   } catch (error) {
+    if (transactionStarted) {
+      try {
+        await conn.rollback();
+      } catch (rollbackError) {
+        error.rollbackError = rollbackError.message;
+      }
+    }
     throw error;
   } finally {
     if (conn.release) conn.release();

@@ -85,6 +85,23 @@ async function ensureOrderExists(conn, orderId) {
   }
 }
 
+async function getAll() {
+  const conn = await getConnection();
+  try {
+    const [rows] = await conn.execute(
+      `SELECT v.id AS id_visita, v.fecha_visita, v.estado, v.orden_servicio_id,
+              c.razon_social
+       FROM visita_tecnica v
+       JOIN orden_servicio o ON o.id = v.orden_servicio_id
+       JOIN cliente c ON c.id = o.cliente_id
+       ORDER BY v.fecha_visita DESC, v.id DESC`
+    );
+    return rows;
+  } finally {
+    if (conn.release) conn.release();
+  }
+}
+
 async function getByOrder(orderId) {
   const normalizedOrderId = validateId(orderId, "ordenId");
   const conn = await getConnection();
@@ -166,4 +183,4 @@ async function remove(orderId, visitId) {
   return result;
 }
 
-module.exports = { getByOrder, create, update, remove };
+module.exports = { getAll, getByOrder, create, update, remove };

@@ -1,11 +1,13 @@
 const tablaReclamos = document.getElementById("tablaReclamos");
 let reclamosGlobal = [];
+let visitasTecnicasGlobal = [];
 let modoEdicion = { activo: false, id: null };
 
 // Cargar reclamos en la tabla
 async function cargarReclamos() {
   try {
     const response = await fetchWithAuth("/api/reclamos");
+    if (!response || !response.ok) throw new Error("No se pudieron cargar los reclamos");
     const reclamos = await response.json();
     reclamosGlobal = reclamos;
     mostrarReclamos(reclamos);
@@ -17,39 +19,54 @@ async function cargarReclamos() {
 // Formatear fecha
 function formatearFecha(fechaIso) {
   if (!fechaIso) return "";
-  const fecha = new Date(fechaIso);
-  const dia = String(fecha.getDate()).padStart(2, '0');
-  const mes = String(fecha.getMonth() + 1).padStart(2, '0');
-  const anio = fecha.getFullYear();
+  const [anio, mes, dia] = String(fechaIso).slice(0, 10).split("-");
   return `${dia}/${mes}/${anio}`;
+}
+
+function descripcionVisita(reclamo) {
+  if (!reclamo.visita_tecnica_id) return "Sin visita relacionada";
+  const datos = [`Visita #${reclamo.visita_tecnica_id}`];
+  if (reclamo.orden_servicio_id) datos.push(`Orden #${reclamo.orden_servicio_id}`);
+  if (reclamo.fecha_visita) datos.push(formatearFecha(reclamo.fecha_visita));
+  if (reclamo.visita_estado) datos.push(reclamo.visita_estado.replace("_", " "));
+  return datos.join(" · ");
 }
 
 // Mostrar reclamos en la tabla
 function mostrarReclamos(reclamos) {
-  tablaReclamos.innerHTML = "";
-  
+  tablaReclamos.replaceChildren();
+
   if (reclamos.length === 0) {
-    tablaReclamos.innerHTML = `
-      <tr>
-        <td colspan="4" style="text-align: center; padding: 40px; color: #9ca3af;">
-          No hay reclamos registrados
-        </td>
-      </tr>
-    `;
+    const fila = document.createElement("tr");
+    const celda = document.createElement("td");
+    celda.colSpan = 5;
+    celda.textContent = "No hay reclamos registrados";
+    celda.style.cssText = "text-align:center;padding:40px;color:#9ca3af";
+    fila.appendChild(celda);
+    tablaReclamos.appendChild(fila);
     return;
   }
-  
-  reclamos.forEach(reclamo => {
+
+  reclamos.forEach((reclamo) => {
     const fila = document.createElement("tr");
-    fila.innerHTML = `
-      <td>${reclamo.id}</td>
-      <td>${reclamo.detalles || '-'}</td>
-      <td>${formatearFecha(reclamo.fecha)}</td>
-      <td class="acciones">
-        <button class="btn-accion editar" onclick="editarReclamo(${reclamo.id})">Editar</button>
-        <button class="btn-accion eliminar" onclick="eliminarReclamo(${reclamo.id})">Eliminar</button>
-      </td>
-    `;
+    [reclamo.id, reclamo.detalles || "-", formatearFecha(reclamo.fecha), descripcionVisita(reclamo)]
+      .forEach((value) => {
+        const celda = document.createElement("td");
+        celda.textContent = value;
+        fila.appendChild(celda);
+      });
+    const acciones = document.createElement("td");
+    acciones.className = "acciones";
+    const editar = document.createElement("button");
+    editar.className = "btn-accion editar";
+    editar.textContent = "Editar";
+    editar.addEventListener("click", () => editarReclamo(reclamo.id));
+    const eliminar = document.createElement("button");
+    eliminar.className = "btn-accion eliminar";
+    eliminar.textContent = "Eliminar";
+    eliminar.addEventListener("click", () => eliminarReclamo(reclamo.id));
+    acciones.append(editar, eliminar);
+    fila.appendChild(acciones);
     tablaReclamos.appendChild(fila);
   });
 }
@@ -59,7 +76,8 @@ function filtrarReclamos() {
   const texto = document.getElementById("buscadorReclamo").value.toLowerCase();
   const filtrados = reclamosGlobal.filter(reclamo =>
     (reclamo.detalles && reclamo.detalles.toLowerCase().includes(texto)) ||
-    (reclamo.id && reclamo.id.toString().includes(texto))
+    (reclamo.id && reclamo.id.toString().includes(texto)) ||
+    (reclamo.visita_tecnica_id && reclamo.visita_tecnica_id.toString().includes(texto))
   );
   mostrarReclamos(filtrados);
 }
@@ -78,10 +96,45 @@ function abrirModal() {
 }
 
 // Mostrar modal de nuevo reclamo
-function nuevoReclamo() {
-  modoEdicion = { activo: false, id: null };
-  document.getElementById("formNuevoReclamo").reset();
-  abrirModal();
+async function cargarVisitasTecnicas() {
+  const response = await fetchWithAuth("/api/visitas-tecnicas");
+  if (!response || !response.ok) {
+    throw new Error("No se pudieron cargar las visitas técnicas disponibles");
+  }
+  const visitas = await response.json();
+  if (!Array.isArray(visitas)) {
+    throw new Error("La lista de visitas técnicas no es válida");
+  }
+  visitasTecnicasGlobal = visitas;
+}
+
+function cargarOpcionesVisita(selectedVisitId) {
+  const select = document.getElementById("inputVisitaTecnica");
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Sin visita relacionada";
+  select.replaceChildren(placeholder);
+
+  visitasTecnicasGlobal.forEach((visita) => {
+    const option = document.createElement("option");
+    option.value = String(visita.id_visita);
+    const fecha = visita.fecha_visita ? formatearFecha(visita.fecha_visita) : "Sin fecha";
+    option.textContent = `Visita #${visita.id_visita} · Orden #${visita.orden_servicio_id} · ${visita.razon_social} · ${fecha} · ${visita.estado}`;
+    select.appendChild(option);
+  });
+  select.value = selectedVisitId ? String(selectedVisitId) : "";
+}
+
+async function nuevoReclamo() {
+  try {
+    await cargarVisitasTecnicas();
+    modoEdicion = { activo: false, id: null };
+    document.getElementById("formNuevoReclamo").reset();
+    cargarOpcionesVisita(null);
+    abrirModal();
+  } catch (error) {
+    alert(error.message);
+  }
 }
 
 // Ocultar modal
@@ -97,6 +150,7 @@ document.getElementById("formNuevoReclamo").addEventListener("submit", async fun
   
   const detalles = document.getElementById("inputDetalles").value;
   const fecha = document.getElementById("inputFecha").value;
+  const visitaValue = document.getElementById("inputVisitaTecnica").value;
 
   if (!detalles) {
     alert("Los detalles son obligatorios");
@@ -110,7 +164,11 @@ document.getElementById("formNuevoReclamo").addEventListener("submit", async fun
     const response = await fetchWithAuth(url, {
       method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ detalles, fecha })
+      body: JSON.stringify({
+        detalles,
+        fecha,
+        visita_tecnica_id: visitaValue ? Number(visitaValue) : null
+      })
     });
     
     if (!response.ok) {
@@ -139,11 +197,14 @@ document.getElementById("btnAgregarReclamo").addEventListener("click", nuevoRecl
 async function editarReclamo(id) {
   try {
     const response = await fetchWithAuth(`/api/reclamos/${id}`);
+    if (!response || !response.ok) throw new Error("No se pudo cargar el reclamo");
     const reclamo = await response.json();
+    await cargarVisitasTecnicas();
 
     modoEdicion = { activo: true, id };
 
     document.getElementById("inputDetalles").value = reclamo.detalles || "";
+    cargarOpcionesVisita(reclamo.visita_tecnica_id);
     
     // Formatear fecha para input type="date"
     if (reclamo.fecha) {
@@ -155,7 +216,7 @@ async function editarReclamo(id) {
     abrirModal();
   } catch (err) {
     console.error("Error al cargar reclamo:", err);
-    alert("Error al cargar los datos del reclamo");
+    alert(err.message || "Error al cargar los datos del reclamo");
   }
 }
 
@@ -167,15 +228,18 @@ async function eliminarReclamo(id) {
     const response = await fetchWithAuth(`/api/reclamos/${id}`, {
       method: "DELETE"
     });
-    
+    if (!response) {
+      throw new Error("La sesión expiró. Iniciá sesión nuevamente.");
+    }
     if (!response.ok) {
-      throw new Error("Error al eliminar reclamo");
+      const data = await response.json();
+      throw new Error(data.error || "Error al eliminar reclamo");
     }
     
     cargarReclamos();
   } catch (err) {
     console.error("Error al eliminar reclamo:", err);
-    alert("Error al eliminar el reclamo");
+    alert(err.message || "Error al eliminar el reclamo");
   }
 }
 

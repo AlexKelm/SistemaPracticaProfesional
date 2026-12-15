@@ -268,7 +268,7 @@ describe('API usuario (requiere autenticación)', () => {
     const res = await request(app).post('/api/usuarios').send({
       usuario: uniqueUsername,
       password: 'testpass',
-      rol: 'tecnico'
+      rol: 'empleado'
     });
     expect([401, 403]).toContain(res.status);
   });

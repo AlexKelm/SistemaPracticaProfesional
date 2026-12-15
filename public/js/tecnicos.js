@@ -344,7 +344,7 @@ function cerrarModalTecnico() {
 // Formatear fecha
 function formatearFecha(fecha) {
     if (!fecha) return '-';
-    return new Date(fecha).toLocaleDateString('es-ES');
+    return new Date(fecha).toLocaleDateString('es-ES', { timeZone: 'UTC' });
 }
 
 // Mostrar mensaje

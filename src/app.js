@@ -14,10 +14,12 @@ const authRoutes = require("./routes/authroutes");
 const clienteRoutes = require("./routes/clienteRoutes");
 const ordenRoutes = require("./routes/ordenRoutes");
 const visitaTecnicaRoutes = require("./routes/visitaTecnicaRoutes");
+const visitasTecnicasRoutes = require("./routes/visitasTecnicasRoutes");
 const tecnicoRoutes = require("./routes/tecnicoRoutes");
 const reclamoRoutes = require("./routes/reclamoRoutes");
 const tipoServicioRoutes = require("./routes/tipoServicioRoutes");
 const usuarioRoutes = require("./routes/usuarioRoutes");
+const reportesRoutes = require("./routes/reportesRoutes");
 
 const app = express();
 
@@ -80,8 +82,10 @@ const { authenticateToken, requireRole } = require("./middleware/auth");
 // Proteger rutas existentes (DESPUÉS de registrar authRoutes)
 app.use("/api/clientes", authenticateToken, clienteRoutes);
 app.use("/api/tecnicos", authenticateToken, tecnicoRoutes);
+app.use("/api/visitas-tecnicas", authenticateToken, visitasTecnicasRoutes);
 app.use("/api/ordenes/:ordenId/visitas", authenticateToken, visitaTecnicaRoutes);
 app.use("/api/ordenes", authenticateToken, ordenRoutes);
+app.use("/api/reportes", authenticateToken, reportesRoutes);
 app.use("/api/reclamos", authenticateToken, reclamoRoutes);
 app.use("/api/usuarios", authenticateToken, requireRole("admin"), usuarioRoutes);
 
@@ -91,7 +95,7 @@ app.use("/api/tipo-servicio", tipoServicioRoutes);
 // Middleware para servir páginas HTML sin extensión
 app.get('/:page', (req, res, next) => {
   const page = req.params.page;
-  const allowedPages = ['login', 'dashboard', 'usuarios', 'clientes', 'tecnicos', 'ordenes', 'reclamos', 'agenda'];
+  const allowedPages = ['login', 'dashboard', 'usuarios', 'clientes', 'tecnicos', 'ordenes', 'reclamos', 'agenda', 'reportes'];
   
   if (allowedPages.includes(page)) {
     res.sendFile(path.join(__dirname, `../public/${page}.html`));

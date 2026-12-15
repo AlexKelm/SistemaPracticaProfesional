@@ -32,6 +32,7 @@
 /* Tabla de reclamos */
 .reclamos-table {
   width: 100%;
+  min-width: 800px;
   border-collapse: collapse;
   margin-top: 20px;
   background: white;
@@ -120,7 +121,7 @@
 .table-container {
   background: white;
   border-radius: 12px;
-  overflow: visible;
+  overflow-x: auto;
   box-shadow: var(--shadow-md);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }

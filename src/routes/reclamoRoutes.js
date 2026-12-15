@@ -32,10 +32,10 @@ router.post("/", async (req, res) => {
     await reclamoModel.create(req.body);
     res.json({ message: "Reclamo creado correctamente" });
   } catch (err) {
-    console.error("Error al crear reclamo:", err);
-    if (err.message === "Detalles son obligatorios") {
-      return res.status(400).json({ error: err.message });
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
     }
+    logger.error({ error: err.message }, "Error al crear reclamo");
     res.status(500).json({ error: "Error al crear reclamo" });
   }
 });
@@ -49,6 +49,9 @@ router.put("/:id", async (req, res) => {
     }
     res.json({ message: "Reclamo actualizado correctamente" });
   } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
     logger.error({ error: err.message }, "Error al actualizar reclamo");
     res.status(500).json({ error: "Error al actualizar reclamo" });
   }

@@ -1,5 +1,11 @@
 # Sistema de Práctica Profesional
 
+## Manual del sistema
+
+Consulte [docs/manual-sistema.md](docs/manual-sistema.md) para la arquitectura,
+requisitos, instalación, configuración y despliegue de la base de datos,
+seguridad, respaldos, mantenimiento y solución de problemas.
+
 ## 📋 Descripción
 Sistema integral de gestión de órdenes de servicio técnico desarrollado con Node.js, Express y MySQL. Incluye gestión de usuarios, clientes, técnicos, órdenes de servicio, reclamos y agenda.
 

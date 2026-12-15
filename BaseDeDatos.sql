@@ -180,6 +180,7 @@ DROP TABLE IF EXISTS `tecnico`;
 CREATE TABLE `tecnico` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `persona_id` int(11) NOT NULL,
+  `fecha_creacion` timestamp NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `idx_tecnico_persona` (`persona_id`),
   CONSTRAINT `fk_tecnico_persona` FOREIGN KEY (`persona_id`) REFERENCES `persona` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
@@ -232,7 +233,7 @@ CREATE TABLE `usuario` (
   `id_usuario` int(11) NOT NULL AUTO_INCREMENT,
   `usuario` varchar(50) NOT NULL,
   `password` varchar(255) NOT NULL,
-  `rol` enum('admin','tecnico','usuario') DEFAULT 'usuario',
+  `rol` enum('admin','empleado') DEFAULT 'empleado',
   `activo` tinyint(1) DEFAULT 1,
   `fecha_creacion` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id_usuario`),
@@ -272,6 +273,13 @@ CREATE TABLE `visita_tecnica` (
   CONSTRAINT `fk_visita_orden` FOREIGN KEY (`orden_servicio_id`) REFERENCES `orden_servicio` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+ALTER TABLE `reclamos`
+  ADD COLUMN `visita_tecnica_id` int(11) DEFAULT NULL,
+  ADD KEY `idx_reclamo_visita_tecnica` (`visita_tecnica_id`),
+  ADD CONSTRAINT `fk_reclamo_visita_tecnica`
+    FOREIGN KEY (`visita_tecnica_id`) REFERENCES `visita_tecnica` (`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE;
 
 --
 -- Dumping data for table `visita_tecnica`

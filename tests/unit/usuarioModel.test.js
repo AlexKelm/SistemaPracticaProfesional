@@ -80,22 +80,22 @@ describe('usuarioModel', () => {
       );
     });
 
-    test('crea usuario con rol por defecto (tecnico)', async () => {
+    test('crea usuario con rol por defecto (empleado)', async () => {
       mockExecute.mockResolvedValueOnce([{ insertId: 6, affectedRows: 1 }]);
 
-      const result = await usuarioModel.create('tecnico1', 'pass');
+      const result = await usuarioModel.create('empleado1', 'pass');
 
       expect(result.insertId).toBe(6);
       expect(mockExecute).toHaveBeenCalledWith(
         'INSERT INTO usuario (usuario, password, rol, activo) VALUES (?, ?, ?, 1)',
-        ['tecnico1', 'hashed_pass', 'tecnico']
+        ['empleado1', 'hashed_pass', 'empleado']
       );
     });
 
     test('hashea la contraseña correctamente', async () => {
       mockExecute.mockResolvedValueOnce([{ insertId: 7 }]);
 
-      await usuarioModel.create('user', 'mypassword', 'tecnico');
+      await usuarioModel.create('user', 'mypassword', 'empleado');
 
       expect(bcrypt.hash).toHaveBeenCalledWith('mypassword', 10);
     });
@@ -126,8 +126,8 @@ describe('usuarioModel', () => {
     test('retorna lista de todos los usuarios', async () => {
       const mockData = [
         { id_usuario: 1, usuario: 'admin', rol: 'admin', activo: 1, fecha_creacion: '2025-01-01' },
-        { id_usuario: 2, usuario: 'tecnico1', rol: 'tecnico', activo: 1, fecha_creacion: '2025-01-02' },
-        { id_usuario: 3, usuario: 'tecnico2', rol: 'tecnico', activo: 0, fecha_creacion: '2025-01-03' }
+        { id_usuario: 2, usuario: 'empleado1', rol: 'empleado', activo: 1, fecha_creacion: '2025-01-02' },
+        { id_usuario: 3, usuario: 'empleado2', rol: 'empleado', activo: 0, fecha_creacion: '2025-01-03' }
       ];
       mockExecute.mockResolvedValueOnce([mockData]);
 
@@ -159,7 +159,7 @@ describe('usuarioModel', () => {
       const mockData = [{
         id_usuario: 5,
         usuario: 'testuser',
-        rol: 'tecnico',
+        rol: 'empleado',
         activo: 1,
         fecha_creacion: '2025-01-10'
       }];
@@ -226,7 +226,7 @@ describe('usuarioModel', () => {
 
       await usuarioModel.update(1, {
         usuario: 'user',
-        rol: 'tecnico',
+        rol: 'empleado',
         activo: 1,
         password: 'secretpass'
       });
@@ -239,7 +239,7 @@ describe('usuarioModel', () => {
 
       const result = await usuarioModel.update(999, {
         usuario: 'test',
-        rol: 'tecnico',
+        rol: 'empleado',
         activo: 1
       });
 

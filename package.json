@@ -11,6 +11,7 @@
     "crear-usuario": "node src/scripts/crearUsuario.js",
     "crear-tecnicos": "node src/scripts/crearTecnicos.js",
     "seed-data": "node src/scripts/seedData.js",
+    "seed-demo-data": "node src/scripts/seedDemoData.js",
     "check-data": "node src/scripts/checkData.js",
     "lint:audit": "npm audit --production || exit 0"
   },

@@ -1,186 +1,184 @@
-let mockExecute, mockEnd;
+let mockExecute;
+let mockRelease;
+let mockPoolConnection;
 
-jest.mock('../../src/config/db', () => ({
-  getConnection: jest.fn(() => Promise.resolve({ execute: mockExecute, end: mockEnd }))
+jest.mock("../../src/config/db", () => ({
+  getConnection: jest.fn(() => Promise.resolve({ execute: mockExecute, release: mockRelease })),
+  pool: { getConnection: jest.fn(() => Promise.resolve(mockPoolConnection)) }
 }));
 
-const reclamoModel = require('../../src/models/reclamoModel');
+const reclamoModel = require("../../src/models/reclamoModel");
 
-describe('reclamoModel', () => {
+describe("reclamoModel", () => {
   beforeEach(() => {
     mockExecute = jest.fn();
-    mockEnd = jest.fn().mockResolvedValue();
+    mockRelease = jest.fn();
+    mockPoolConnection = {
+      execute: mockExecute,
+      beginTransaction: jest.fn().mockResolvedValue(),
+      commit: jest.fn().mockResolvedValue(),
+      rollback: jest.fn().mockResolvedValue(),
+      release: mockRelease
+    };
   });
 
-  afterEach(() => {
-    jest.restoreAllMocks();
+  test("lista reclamos con los datos de su visita relacionada", async () => {
+    mockExecute.mockResolvedValueOnce([[
+      { id: 1, visita_tecnica_id: 7, fecha_visita: "2026-12-10", orden_servicio_id: 4 }
+    ]]);
+
+    const rows = await reclamoModel.getAll();
+
+    expect(rows[0].visita_tecnica_id).toBe(7);
+    expect(mockExecute.mock.calls[0][0]).toContain("LEFT JOIN visita_tecnica");
+    expect(mockRelease).toHaveBeenCalledTimes(1);
   });
 
-  describe('getAll', () => {
-    test('retorna lista con JOIN de cliente', async () => {
-      // ensureTableExists -> CREATE
-      mockExecute.mockResolvedValueOnce([{}]);
-      // SELECT reclamos join cliente
-      const mockData = [
-        { 
-          id: 1, 
-          cliente_id: 2,
-          detalles: 'Reclamo test',
-          razon_social: 'Empresa A',
-          estado: 'pendiente'
-        }
-      ];
-      mockExecute.mockResolvedValueOnce([mockData]);
-      
-      const rows = await reclamoModel.getAll();
-      
-      expect(rows.length).toBe(1);
-      expect(rows[0]).toHaveProperty('razon_social');
-    });
+  test("obtiene un reclamo por ID con su visita relacionada", async () => {
+    mockExecute.mockResolvedValueOnce([[
+      { id: 2, visita_tecnica_id: 8, visita_estado: "completada" }
+    ]]);
 
-    test('retorna array vacío si no hay reclamos', async () => {
-      mockExecute.mockResolvedValueOnce([{}]); // ensureTableExists
-      mockExecute.mockResolvedValueOnce([[]]);
-      
-      const rows = await reclamoModel.getAll();
-      
-      expect(Array.isArray(rows)).toBe(true);
-      expect(rows.length).toBe(0);
-    });
+    const row = await reclamoModel.getById(2);
+
+    expect(row.visita_tecnica_id).toBe(8);
+    expect(mockExecute.mock.calls[0][1]).toEqual([2]);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
   });
 
-  describe('getById', () => {
-    test('retorna reclamo con datos completos', async () => {
-      mockExecute
-        .mockResolvedValueOnce([{}]) // ensureTableExists
-        .mockResolvedValueOnce([[{
-          id: 42,
-          cliente_id: 5,
-          detalles: 'Reclamo específico',
-          fecha: '2025-11-20'
-        }]]);
-      
-      const row = await reclamoModel.getById(42);
-      
-      expect(row.id).toBe(42);
-      expect(row).toHaveProperty('detalles');
+  test("crea un reclamo asociado a una visita existente", async () => {
+    mockExecute
+      .mockResolvedValueOnce([[{ id: 8, orden_servicio_id: 12 }]])
+      .mockResolvedValueOnce([{ insertId: 31 }]);
+
+    await reclamoModel.create({
+      detalles: "Revisar el equipo",
+      fecha: "2026-12-10",
+      visita_tecnica_id: 8
     });
 
-    test('retorna undefined si reclamo no existe', async () => {
-      mockExecute
-        .mockResolvedValueOnce([{}]) // ensureTableExists
-        .mockResolvedValueOnce([[]]);
-      
-      const row = await reclamoModel.getById(999);
-      
-      expect(row).toBeUndefined();
-    });
+    expect(mockExecute).toHaveBeenNthCalledWith(
+      1,
+      "SELECT id, orden_servicio_id FROM visita_tecnica WHERE id = ?",
+      [8]
+    );
+    expect(mockExecute).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining("INSERT INTO reclamos (detalles, fecha, visita_tecnica_id)"),
+      ["Revisar el equipo", "2026-12-10", 8]
+    );
+    expect(mockRelease).toHaveBeenCalledTimes(1);
   });
 
-  describe('create', () => {
-    test('lanza error si falta detalles', async () => {
-      mockExecute.mockResolvedValueOnce([{}]); // ensureTableExists
-      
-      await expect(reclamoModel.create({}))
-        .rejects.toThrow('detalles es obligatorio');
-    });
+  test("rechaza una visita inexistente sin insertar el reclamo", async () => {
+    mockExecute.mockResolvedValueOnce([[]]);
 
-    test('lanza error si detalles es null', async () => {
-      mockExecute.mockResolvedValueOnce([{}]); // ensureTableExists
-      
-      await expect(reclamoModel.create({ detalles: null }))
-        .rejects.toThrow('detalles es obligatorio');
-    });
+    await expect(reclamoModel.create({
+      detalles: "Revisar el equipo",
+      visita_tecnica_id: 99
+    })).rejects.toMatchObject({ statusCode: 404 });
 
-    test('lanza error si detalles es string vacío', async () => {
-      mockExecute.mockResolvedValueOnce([{}]); // ensureTableExists
-      
-      await expect(reclamoModel.create({ detalles: '' }))
-        .rejects.toThrow('detalles es obligatorio');
-    });
-
-    test('crea reclamo con detalles y fecha', async () => {
-      mockExecute
-        .mockResolvedValueOnce([{}]) // ensureTableExists
-        .mockResolvedValueOnce([{ insertId: 10, affectedRows: 1 }]); // INSERT
-      
-      await reclamoModel.create({
-        detalles: 'Reclamo test',
-        fecha: '2025-11-20',
-        cliente_id: 5
-      });
-      
-      expect(mockExecute).toHaveBeenCalledTimes(2);
-    });
-
-    test('crea reclamo solo con detalles (fecha opcional)', async () => {
-      mockExecute
-        .mockResolvedValueOnce([{}]) // ensureTableExists
-        .mockResolvedValueOnce([{ insertId: 11 }]); // INSERT
-      
-      await reclamoModel.create({ detalles: 'Solo detalles' });
-      
-      expect(mockExecute).toHaveBeenCalledTimes(2);
-    });
+    expect(mockExecute).toHaveBeenCalledTimes(1);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
   });
 
-  describe('update', () => {
-    test('actualiza reclamo correctamente', async () => {
-      mockExecute
-        .mockResolvedValueOnce([{}]) // ensureTableExists
-        .mockResolvedValueOnce([{ affectedRows: 1 }]); // UPDATE
-      
-      const res = await reclamoModel.update(1, {
-        detalles: 'Detalles actualizados',
-        estado: 'resuelto'
-      });
-      
-      expect(res.affectedRows).toBe(1);
-    });
-
-    test('retorna 0 affectedRows si reclamo no existe', async () => {
-      mockExecute
-        .mockResolvedValueOnce([{}]) // ensureTableExists
-        .mockResolvedValueOnce([{ affectedRows: 0 }]); // UPDATE
-      
-      const res = await reclamoModel.update(999, { detalles: 'Test' });
-      
-      expect(res.affectedRows).toBe(0);
-    });
-
-    test('actualiza solo campos proporcionados', async () => {
-      mockExecute
-        .mockResolvedValueOnce([{}]) // ensureTableExists
-        .mockResolvedValueOnce([{ affectedRows: 1 }]); // UPDATE
-      
-      await reclamoModel.update(5, { estado: 'resuelto' });
-      
-      expect(mockExecute).toHaveBeenCalledWith(
-        expect.stringContaining('UPDATE reclamo'),
-        expect.arrayContaining([expect.stringMatching(/resuelto/), 5])
-      );
-    });
+  test("rechaza crear un reclamo sin detalles", async () => {
+    await expect(reclamoModel.create({ detalles: " " }))
+      .rejects.toMatchObject({ statusCode: 400 });
+    expect(mockExecute).not.toHaveBeenCalled();
   });
 
-  describe('remove', () => {
-    test('elimina reclamo correctamente', async () => {
-      mockExecute
-        .mockResolvedValueOnce([{}]) // ensureTableExists
-        .mockResolvedValueOnce([{ affectedRows: 1 }]);
-      
-      const res = await reclamoModel.remove(1);
-      
-      expect(res.affectedRows).toBe(1);
+  test("impide asociar una visita de otra orden al reclamo", async () => {
+    mockExecute
+      .mockResolvedValueOnce([[{ visita_tecnica_id: null }]])
+      .mockResolvedValueOnce([[{ id: 8, orden_servicio_id: 12 }]])
+      .mockResolvedValueOnce([[{ id: 4 }]]);
+
+    await expect(reclamoModel.update(3, { visita_tecnica_id: 8 }))
+      .rejects.toMatchObject({ statusCode: 400 });
+
+    expect(mockExecute).toHaveBeenCalledTimes(3);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
+  });
+
+  test("actualiza la relación si la visita pertenece a una orden del reclamo", async () => {
+    mockExecute
+      .mockResolvedValueOnce([[{ visita_tecnica_id: null }]])
+      .mockResolvedValueOnce([[{ id: 8, orden_servicio_id: 12 }]])
+      .mockResolvedValueOnce([[{ id: 12 }]])
+      .mockResolvedValueOnce([{ affectedRows: 1 }]);
+
+    const result = await reclamoModel.update(3, { visita_tecnica_id: 8 });
+
+    expect(result.affectedRows).toBe(1);
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      "UPDATE reclamos SET visita_tecnica_id = ? WHERE id = ?",
+      [8, 3]
+    );
+    expect(mockRelease).toHaveBeenCalledTimes(1);
+  });
+
+  test("permite quitar una visita relacionada", async () => {
+    mockExecute
+      .mockResolvedValueOnce([[{ visita_tecnica_id: 8 }]])
+      .mockResolvedValueOnce([{ affectedRows: 1 }]);
+
+    await reclamoModel.update(3, { visita_tecnica_id: null });
+
+    expect(mockExecute).toHaveBeenCalledWith(
+      "UPDATE reclamos SET visita_tecnica_id = ? WHERE id = ?",
+      [null, 3]
+    );
+  });
+
+  test("permite editar otros campos sin revalidar la visita ya guardada", async () => {
+    mockExecute
+      .mockResolvedValueOnce([[{ visita_tecnica_id: 8 }]])
+      .mockResolvedValueOnce([{ affectedRows: 1 }]);
+
+    await reclamoModel.update(3, {
+      detalles: "Detalles actualizados",
+      visita_tecnica_id: 8
     });
 
-    test('retorna 0 affectedRows si reclamo no existe', async () => {
-      mockExecute
-        .mockResolvedValueOnce([{}]) // ensureTableExists
-        .mockResolvedValueOnce([{ affectedRows: 0 }]);
-      
-      const res = await reclamoModel.remove(999);
-      
-      expect(res.affectedRows).toBe(0);
-    });
+    expect(mockExecute).toHaveBeenCalledTimes(2);
+    expect(mockExecute).toHaveBeenLastCalledWith(
+      "UPDATE reclamos SET detalles = ?, visita_tecnica_id = ? WHERE id = ?",
+      ["Detalles actualizados", 8, 3]
+    );
+  });
+
+  test("no trata como inexistente un reclamo que no tuvo cambios efectivos", async () => {
+    mockExecute
+      .mockResolvedValueOnce([{ affectedRows: 0 }])
+      .mockResolvedValueOnce([[{ id: 3 }]]);
+
+    const result = await reclamoModel.update(3, { detalles: "Mismo detalle" });
+
+    expect(result.affectedRows).toBe(1);
+  });
+
+  test("desvincula el reclamo de órdenes y lo elimina en una transacción", async () => {
+    mockExecute
+      .mockResolvedValueOnce([{ affectedRows: 1 }])
+      .mockResolvedValueOnce([{ affectedRows: 1 }]);
+
+    const result = await reclamoModel.remove(3);
+
+    expect(result.affectedRows).toBe(1);
+    expect(mockPoolConnection.beginTransaction).toHaveBeenCalledTimes(1);
+    expect(mockExecute).toHaveBeenNthCalledWith(
+      1,
+      "UPDATE orden_servicio SET reclamos_id = NULL WHERE reclamos_id = ?",
+      [3]
+    );
+    expect(mockExecute).toHaveBeenNthCalledWith(
+      2,
+      "DELETE FROM reclamos WHERE id = ?",
+      [3]
+    );
+    expect(mockPoolConnection.commit).toHaveBeenCalledTimes(1);
+    expect(mockPoolConnection.rollback).not.toHaveBeenCalled();
+    expect(mockRelease).toHaveBeenCalledTimes(1);
   });
 });

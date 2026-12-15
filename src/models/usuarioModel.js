@@ -1,6 +1,8 @@
 const { getConnection } = require("../config/db");
 const bcrypt = require("bcryptjs");
 
+const ROLES = Object.freeze(["admin", "empleado"]);
+
 // Buscar usuario por username
 async function findByUsername(username) {
   const conn = await getConnection();
@@ -12,7 +14,7 @@ async function findByUsername(username) {
 }
 
 // Crear usuario
-async function create(username, password, rol = 'tecnico') {
+async function create(username, password, rol = 'empleado') {
   const conn = await getConnection();
   const hashedPassword = await bcrypt.hash(password, 10);
   const [result] = await conn.execute(
@@ -77,4 +79,4 @@ async function deleteUser(id) {
   return result;
 }
 
-module.exports = { findByUsername, create, verifyPassword, getAll, getById, update, deleteUser };
+module.exports = { ROLES, findByUsername, create, verifyPassword, getAll, getById, update, deleteUser };

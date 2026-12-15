@@ -1,7 +1,10 @@
-let mockExecute, mockEnd;
+let mockExecute, mockRelease, mockTransactionConnection;
 
 jest.mock('../../src/config/db', () => ({
-  getConnection: jest.fn(() => Promise.resolve({ execute: mockExecute, end: mockEnd }))
+  getConnection: jest.fn(() => Promise.resolve({ execute: mockExecute })),
+  pool: {
+    getConnection: jest.fn(() => Promise.resolve(mockTransactionConnection))
+  }
 }));
 
 const tecnicoModel = require('../../src/models/tecnicoModel');
@@ -9,7 +12,14 @@ const tecnicoModel = require('../../src/models/tecnicoModel');
 describe('tecnicoModel', () => {
   beforeEach(() => {
     mockExecute = jest.fn();
-    mockEnd = jest.fn().mockResolvedValue();
+    mockRelease = jest.fn();
+    mockTransactionConnection = {
+      execute: mockExecute,
+      beginTransaction: jest.fn().mockResolvedValue(),
+      commit: jest.fn().mockResolvedValue(),
+      rollback: jest.fn().mockResolvedValue(),
+      release: mockRelease
+    };
     // Silenciar console logs
     jest.spyOn(console, 'log').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -22,6 +32,7 @@ describe('tecnicoModel', () => {
   test('getAll devuelve lista con datos de persona', async () => {
     const mockData = [{ 
       id_tecnico: 1, 
+      fecha_creacion: '2026-12-13T03:00:00.000Z',
       nombre: 'Juan', 
       apellido: 'Pérez',
       email: 'juan@test.com',
@@ -33,11 +44,14 @@ describe('tecnicoModel', () => {
     expect(rows.length).toBe(1);
     expect(rows[0]).toHaveProperty('nombre');
     expect(rows[0]).toHaveProperty('persona_id');
+    expect(rows[0].fecha_creacion).toBe('2026-12-13T03:00:00.000Z');
+    expect(mockExecute.mock.calls[0][0]).toContain('t.fecha_creacion');
   });
 
   test('getById devuelve objeto con datos completos', async () => {
     const mockData = [{ 
       id_tecnico: 10, 
+      fecha_creacion: '2026-12-13T03:00:00.000Z',
       nombre: 'María',
       apellido: 'González',
       usuario: 'mgonzalez'
@@ -46,6 +60,8 @@ describe('tecnicoModel', () => {
     const row = await tecnicoModel.getById(10);
     expect(row.id_tecnico).toBe(10);
     expect(row).toHaveProperty('usuario');
+    expect(row.fecha_creacion).toBe('2026-12-13T03:00:00.000Z');
+    expect(mockExecute.mock.calls[0][0]).toContain('t.fecha_creacion');
   });
 
   test('create valida campos obligatorios', async () => {
@@ -67,6 +83,19 @@ describe('tecnicoModel', () => {
     });
     
     expect(mockExecute).toHaveBeenCalledTimes(2); // INSERT persona + INSERT tecnico
+    expect(mockTransactionConnection.beginTransaction).toHaveBeenCalledTimes(1);
+    expect(mockTransactionConnection.commit).toHaveBeenCalledTimes(1);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
+  });
+
+  test('create revierte y libera la conexión si falla la inserción', async () => {
+    mockExecute.mockRejectedValueOnce(new Error('Error de base de datos'));
+
+    await expect(tecnicoModel.create({ nombre: 'Pedro', apellido: 'López' }))
+      .rejects.toThrow('Error de base de datos');
+
+    expect(mockTransactionConnection.rollback).toHaveBeenCalledTimes(1);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
   });
 
   test('update falla si técnico no existe', async () => {
@@ -102,6 +131,8 @@ describe('tecnicoModel', () => {
     
     expect(mockExecute).toHaveBeenCalledTimes(3);
     expect(res.affectedRows).toBe(1);
+    expect(mockTransactionConnection.commit).toHaveBeenCalledTimes(1);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
   });
 
   test('remove lanza error si tecnico no existe', async () => {
@@ -109,6 +140,8 @@ describe('tecnicoModel', () => {
     
     await expect(tecnicoModel.remove(999))
       .rejects.toThrow('Técnico no encontrado');
+    expect(mockTransactionConnection.rollback).toHaveBeenCalledTimes(1);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
   });
 
   test('getOrdenesAsignadas retorna lista de ordenes', async () => {

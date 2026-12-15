@@ -38,6 +38,10 @@ router.post("/", async (req, res) => {
     if (!usuario || !password || !rol) {
       return res.status(400).json({ error: "Faltan campos obligatorios (usuario, password, rol)" });
     }
+
+    if (!usuarioModel.ROLES.includes(rol)) {
+      return res.status(400).json({ error: `Rol inválido. Roles permitidos: ${usuarioModel.ROLES.join(", ")}` });
+    }
     
     const result = await usuarioModel.create(usuario, password, rol);
     res.status(201).json({ 
@@ -57,6 +61,10 @@ router.put("/:id", async (req, res) => {
     
     if (!usuario || !rol || activo === undefined) {
       return res.status(400).json({ error: "Faltan campos obligatorios" });
+    }
+
+    if (!usuarioModel.ROLES.includes(rol)) {
+      return res.status(400).json({ error: `Rol inválido. Roles permitidos: ${usuarioModel.ROLES.join(", ")}` });
     }
     
     await usuarioModel.update(req.params.id, { usuario, rol, activo, password });

@@ -1,4 +1,4 @@
-const { getConnection } = require("../config/db");
+const { getConnection, pool } = require("../config/db");
 const logger = require("../config/logger");
 
 // Obtener todos los técnicos con sus datos de persona
@@ -8,6 +8,7 @@ async function getAll() {
     const [rows] = await conn.execute(
       `SELECT 
         t.id AS id_tecnico,
+        t.fecha_creacion,
         p.nombre,
         p.apellido,
         p.email,
@@ -29,6 +30,7 @@ async function getById(id) {
   const [rows] = await conn.execute(
     `SELECT 
       t.id AS id_tecnico,
+      t.fecha_creacion,
       p.nombre,
       p.apellido,
       p.email,
@@ -44,7 +46,8 @@ async function getById(id) {
 
 // Crear técnico (primero crea persona, luego técnico)
 async function create(data) {
-  const conn = await getConnection();
+  const conn = await pool.getConnection();
+  let transactionStarted = false;
   try {
     const { nombre, apellido, email, telefono } = data || {};
 
@@ -55,6 +58,7 @@ async function create(data) {
     
     // Iniciar transacción
     await conn.beginTransaction();
+    transactionStarted = true;
 
     // 1) Crear persona del técnico
     const [personaResult] = await conn.execute(
@@ -70,8 +74,15 @@ async function create(data) {
     );
     
     await conn.commit();
+    transactionStarted = false;
   } catch (error) {
-    await conn.rollback();
+    if (transactionStarted) {
+      try {
+        await conn.rollback();
+      } catch (rollbackError) {
+        error.rollbackError = rollbackError.message;
+      }
+    }
     throw error;
   } finally {
     if (conn.release) conn.release();
@@ -115,9 +126,11 @@ async function update(id, data) {
 
 // Eliminar técnico (primero obtiene persona_id, luego elimina técnico y persona)
 async function remove(id) {
-  const conn = await getConnection();
+  const conn = await pool.getConnection();
+  let transactionStarted = false;
   try {
     await conn.beginTransaction();
+    transactionStarted = true;
     logger.debug({ tecnicoId: id, type: typeof id }, "Intentando eliminar técnico");
     
     // 1) Obtener persona_id antes de eliminar
@@ -144,9 +157,16 @@ async function remove(id) {
     logger.debug("Persona eliminada");
     
     await conn.commit();
+    transactionStarted = false;
     return result;
   } catch (error) {
-    await conn.rollback();
+    if (transactionStarted) {
+      try {
+        await conn.rollback();
+      } catch (rollbackError) {
+        error.rollbackError = rollbackError.message;
+      }
+    }
     throw error;
   } finally {
     if (conn.release) conn.release();
