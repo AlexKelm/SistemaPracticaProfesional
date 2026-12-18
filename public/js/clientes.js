@@ -71,19 +71,19 @@ let clienteEditandoId = null;
 async function editarCliente(id) {
   try {
     const response = await fetchWithAuth(`/api/clientes/${id}`);
+    if (!response) return;
     const cliente = await response.json();
+    if (!response.ok) {
+      throw new Error(cliente.error || "No se pudieron cargar los datos del cliente");
+    }
 
     // Rellenar el formulario con los datos del cliente
     document.getElementById("inputRazonSocial").value = cliente.razon_social || "";
     document.getElementById("inputCuit").value = cliente.cuit || "";
     document.getElementById("inputTelefono").value = cliente.telefono || "";
     document.getElementById("inputMail").value = cliente.email || "";
-    
-    // La referencia ahora puede ser múltiple, solo mostramos la primera o dejamos vacío
-    const refArray = cliente.referencias ? cliente.referencias.split('; ') : [];
-    const primeraRef = refArray[0] ? refArray[0].split(' ') : [];
-    document.getElementById("inputNombre").value = primeraRef[0] || "";
-    document.getElementById("inputApellido").value = primeraRef[1] || "";
+    document.getElementById("inputNombre").value = cliente.nombre || "";
+    document.getElementById("inputApellido").value = cliente.apellido || "";
 
     modoEdicion = true;
     clienteEditandoId = id;

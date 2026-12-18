@@ -141,6 +141,26 @@ describe('ordenModel', () => {
       expect(mockExecute).toHaveBeenCalledTimes(4);
     });
 
+    test('usa la fecha local actual aunque se envíe otra fecha de creación', async () => {
+      mockExecute
+        .mockResolvedValueOnce([[{ id: 5 }]])
+        .mockResolvedValueOnce([[{ id: 1 }]])
+        .mockResolvedValueOnce([[{ id: 3 }]])
+        .mockResolvedValueOnce([{ insertId: 10 }]);
+
+      await ordenModel.create({
+        cliente_id: 5,
+        tipo_servicio_id: 1,
+        tecnico_id: 3,
+        fecha_creacion: '2000-01-01',
+        fecha_servicio: dateInFuture()
+      });
+
+      const today = new Date();
+      const expectedToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      expect(mockExecute.mock.calls[3][1][4]).toBe(expectedToday);
+    });
+
     test.each([
       ['fecha actual', () => {
         const today = new Date();

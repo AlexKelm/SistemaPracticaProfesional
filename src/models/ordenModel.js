@@ -137,9 +137,7 @@ async function create(data) {
   data = data || {};
   let { cliente_id, observacion, estado, prioridad, fecha_creacion, fecha_servicio, costo, tipo_servicio_id, tecnico_id, reclamos_id } = data;
 
-  if (fecha_creacion === undefined || fecha_creacion === null) {
-    fecha_creacion = new Date().toISOString().slice(0, 10);
-  }
+  fecha_creacion = todayDate();
 
   estado = estado ?? 'pendiente';
   prioridad = prioridad ?? 'media';
@@ -148,9 +146,6 @@ async function create(data) {
   cliente_id = validateId(cliente_id, "cliente_id");
   tipo_servicio_id = validateId(tipo_servicio_id, "tipo_servicio_id");
   tecnico_id = validateId(tecnico_id, "tecnico_id");
-  if (!isValidDate(fecha_creacion)) {
-    throw validationError("fecha_creacion debe tener formato YYYY-MM-DD y ser válida");
-  }
   estado = validateEnum(estado, ESTADOS_ORDEN, "estado");
   prioridad = validateEnum(prioridad, PRIORIDADES_ORDEN, "prioridad");
   costo = validateCost(costo);

@@ -133,6 +133,11 @@ async function abrirModal() {
   document.getElementById("modalNuevaOrden").style.display = "flex";
   const titulo = document.getElementById("modalTitulo");
   titulo.textContent = modoEdicion.activo ? "Editar Orden" : "Nueva Orden";
+  const fechaCreacionInput = document.getElementById("inputFechaCreacion");
+  fechaCreacionInput.disabled = true;
+  if (!modoEdicion.activo) {
+    fechaCreacionInput.value = fechaLocalInput(new Date());
+  }
   const fechaServicioInput = document.getElementById("inputFechaServicio");
   fechaServicioInput.required = !modoEdicion.activo;
   fechaServicioInput.min = modoEdicion.activo
