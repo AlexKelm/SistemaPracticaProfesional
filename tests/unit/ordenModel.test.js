@@ -6,6 +6,12 @@ jest.mock('../../src/config/db', () => ({
 
 const ordenModel = require('../../src/models/ordenModel');
 
+function dateInFuture(days = 2) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 describe('ordenModel', () => {
   beforeEach(() => {
     mockExecute = jest.fn();
@@ -80,7 +86,9 @@ describe('ordenModel', () => {
     test('crea orden con todos los parámetros', async () => {
       // SELECT cliente exists
       mockExecute.mockResolvedValueOnce([[{ id: 5 }]]);
-      // INSERT
+      mockExecute
+        .mockResolvedValueOnce([[{ id: 1 }]])
+        .mockResolvedValueOnce([[{ id: 3 }]]);
       mockExecute.mockResolvedValueOnce([{ insertId: 10 }]);
       
       await ordenModel.create({
@@ -89,95 +97,123 @@ describe('ordenModel', () => {
         estado: 'pendiente',
         prioridad: 'alta',
         fecha_creacion: '2025-11-20',
-        fecha_servicio: '2025-11-25',
+        fecha_servicio: dateInFuture(),
         costo: 1500.50,
         tipo_servicio_id: 1,
         tecnico_id: 3,
         reclamos_id: 2
       });
       
-      expect(mockExecute).toHaveBeenCalledTimes(2);
+      expect(mockExecute).toHaveBeenCalledTimes(4);
     });
 
     test('usa valores por defecto si faltan campos opcionales', async () => {
-      // SELECT clientes
-      mockExecute.mockResolvedValueOnce([[{ id: 5 }]]);
-      // SELECT tipo_servicio
-      mockExecute.mockResolvedValueOnce([[{ id: 1 }]]);
-      // SELECT tecnicos
-      mockExecute.mockResolvedValueOnce([[{ id: 1 }]]);
-      // SELECT reclamos
-      mockExecute.mockResolvedValueOnce([[{ id: 1 }]]);
-      // SELECT cliente exists
-      mockExecute.mockResolvedValueOnce([[{ id: 5 }]]);
-      // INSERT
+      mockExecute
+        .mockResolvedValueOnce([[{ id: 5 }]])
+        .mockResolvedValueOnce([[{ id: 1 }]])
+        .mockResolvedValueOnce([[{ id: 3 }]]);
       mockExecute.mockResolvedValueOnce([{ insertId: 10 }]);
       
-      await ordenModel.create({ fecha_creacion: '2025-11-20' });
+      await ordenModel.create({
+        cliente_id: 5,
+        tipo_servicio_id: 1,
+        tecnico_id: 3,
+        fecha_servicio: dateInFuture()
+      });
       
-      expect(mockExecute).toHaveBeenCalled();
+      expect(mockExecute).toHaveBeenCalledTimes(4);
     });
 
     test('genera fecha_creacion automática si falta', async () => {
-      // SELECT clientes
-      mockExecute.mockResolvedValueOnce([[{ id: 5 }]]);
-      // SELECT tipo_servicio
-      mockExecute.mockResolvedValueOnce([[{ id: 1 }]]);
-      // SELECT tecnicos
-      mockExecute.mockResolvedValueOnce([[{ id: 1 }]]);
-      // SELECT reclamos
-      mockExecute.mockResolvedValueOnce([[{ id: 1 }]]);
-      // SELECT cliente exists
-      mockExecute.mockResolvedValueOnce([[{ id: 5 }]]);
-      // INSERT
+      mockExecute
+        .mockResolvedValueOnce([[{ id: 5 }]])
+        .mockResolvedValueOnce([[{ id: 1 }]])
+        .mockResolvedValueOnce([[{ id: 3 }]]);
       mockExecute.mockResolvedValueOnce([{ insertId: 10 }]);
       
-      await ordenModel.create({});
+      await ordenModel.create({
+        cliente_id: 5,
+        tipo_servicio_id: 1,
+        tecnico_id: 3,
+        fecha_servicio: dateInFuture()
+      });
       
-      expect(mockExecute).toHaveBeenCalled();
+      expect(mockExecute).toHaveBeenCalledTimes(4);
+    });
+
+    test.each([
+      ['fecha actual', () => {
+        const today = new Date();
+        return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      }],
+      ['fecha pasada', () => '2000-01-01'],
+      ['sin fecha', () => null]
+    ])('rechaza fecha de servicio %s', async (_label, getDate) => {
+      await expect(ordenModel.create({
+        cliente_id: 5,
+        tipo_servicio_id: 1,
+        tecnico_id: 3,
+        fecha_servicio: getDate()
+      }))
+        .rejects.toMatchObject({ statusCode: 400 });
+      expect(mockExecute).not.toHaveBeenCalled();
     });
 
     test('lanza error si no puede setear cliente_id', async () => {
-      // SELECT clientes -> vacío
-      mockExecute.mockResolvedValueOnce([[]]);
-      // SELECT tipo_servicio
-      mockExecute.mockResolvedValueOnce([[]]);
-      // SELECT tecnicos
-      mockExecute.mockResolvedValueOnce([[]]);
-      // SELECT reclamos
-      mockExecute.mockResolvedValueOnce([[]]);
-      
       await expect(ordenModel.create({}))
-        .rejects.toThrow('cliente_id y fecha_creacion son obligatorios');
+        .rejects.toMatchObject({ statusCode: 400, message: 'cliente_id debe ser un entero positivo' });
+      expect(mockExecute).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      [{ tipo_servicio_id: undefined }, "tipo_servicio_id debe ser un entero positivo"],
+      [{ tecnico_id: undefined }, "tecnico_id debe ser un entero positivo"],
+      [{ cliente_id: "abc" }, "cliente_id debe ser un entero positivo"],
+      [{ costo: "-1" }, "El costo debe ser un número no negativo con hasta 2 decimales"],
+      [{ costo: "1.234" }, "El costo debe ser un número no negativo con hasta 2 decimales"],
+      [{ estado: "incorrecto" }, "estado no es válido"]
+    ])('rechaza datos de orden inválidos antes de consultar la base', async (changes, message) => {
+      const data = {
+        cliente_id: 5,
+        tipo_servicio_id: 1,
+        tecnico_id: 3,
+        fecha_servicio: dateInFuture(),
+        ...changes
+      };
+      await expect(ordenModel.create(data))
+        .rejects.toMatchObject({ statusCode: 400, message });
+      expect(mockExecute).not.toHaveBeenCalled();
     });
 
     test('lanza error si cliente no existe', async () => {
       // SELECT cliente exists -> vacío
       mockExecute.mockResolvedValueOnce([[]]);
-      // SELECT tecnicos (necesario porque no se provee tecnico_id)
-      mockExecute.mockResolvedValueOnce([[{ id: 1 }]]);
       
-      await expect(ordenModel.create({ cliente_id: 999, fecha_creacion: '2025-11-20' }))
+      await expect(ordenModel.create({
+        cliente_id: 999,
+        tipo_servicio_id: 1,
+        tecnico_id: 3,
+        fecha_creacion: '2025-11-20',
+        fecha_servicio: dateInFuture()
+      }))
         .rejects.toThrow('El cliente con id 999 no existe en la base de datos');
     });
 
-    test('maneja error cuando tabla tipo_servicio no existe', async () => {
-      // SELECT clientes
-      mockExecute.mockResolvedValueOnce([[{ id: 5 }]]);
-      // SELECT tipo_servicio -> error
-      mockExecute.mockRejectedValueOnce(new Error('Table does not exist'));
-      // SELECT tecnicos
-      mockExecute.mockResolvedValueOnce([[{ id: 1 }]]);
-      // SELECT reclamos -> error
-      mockExecute.mockRejectedValueOnce(new Error('Table does not exist'));
-      // SELECT cliente exists
-      mockExecute.mockResolvedValueOnce([[{ id: 5 }]]);
-      // INSERT
+    test('crea orden sin campos opcionales', async () => {
+      mockExecute
+        .mockResolvedValueOnce([[{ id: 5 }]])
+        .mockResolvedValueOnce([[{ id: 1 }]])
+        .mockResolvedValueOnce([[{ id: 3 }]]);
       mockExecute.mockResolvedValueOnce([{ insertId: 10 }]);
-      
-      await ordenModel.create({ fecha_creacion: '2025-11-20' });
-      
-      expect(mockExecute).toHaveBeenCalled();
+
+      await ordenModel.create({
+        cliente_id: 5,
+        tipo_servicio_id: 1,
+        tecnico_id: 3,
+        fecha_servicio: dateInFuture()
+      });
+
+      expect(mockExecute).toHaveBeenCalledTimes(4);
     });
   });
 
@@ -201,12 +237,49 @@ describe('ordenModel', () => {
     test('actualiza solo los campos proporcionados', async () => {
       mockExecute.mockResolvedValueOnce([{ affectedRows: 1 }]);
       
-      await ordenModel.update(5, { estado: 'Finalizada' });
+      await ordenModel.update(5, { estado: 'completada' });
       
       expect(mockExecute).toHaveBeenCalledWith(
         'UPDATE orden_servicio SET estado = ? WHERE id = ?',
-        ['Finalizada', 5]
+        ['completada', 5]
       );
+    });
+
+    test('rechaza cambiar fecha de servicio a hoy o a una fecha pasada', async () => {
+      mockExecute.mockResolvedValueOnce([[{ fecha_servicio: dateInFuture() }]]);
+
+      await expect(ordenModel.update(5, { fecha_servicio: '2025-11-25' }))
+        .rejects.toMatchObject({ statusCode: 400 });
+      expect(mockExecute).toHaveBeenCalledTimes(1);
+    });
+
+    test('permite conservar una fecha histórica sin cambios', async () => {
+      mockExecute
+        .mockResolvedValueOnce([[{ fecha_servicio: '2025-11-25' }]])
+        .mockResolvedValueOnce([{ affectedRows: 1 }]);
+
+      await expect(ordenModel.update(5, { fecha_servicio: '2025-11-25' }))
+        .resolves.toMatchObject({ affectedRows: 1 });
+      expect(mockExecute).toHaveBeenLastCalledWith(
+        'UPDATE orden_servicio SET fecha_servicio = ? WHERE id = ?',
+        ['2025-11-25', 5]
+      );
+    });
+
+    test('no permite mover el servicio a una fecha que alcance una visita existente', async () => {
+      const currentServiceDate = dateInFuture(2);
+      const visitDate = dateInFuture(3);
+      const requestedDate = dateInFuture(4);
+      mockExecute
+        .mockResolvedValueOnce([[{ fecha_servicio: currentServiceDate }]])
+        .mockResolvedValueOnce([[{ id: 12, fecha_visita: visitDate }]]);
+
+      await expect(ordenModel.update(5, { fecha_servicio: requestedDate }))
+        .rejects.toMatchObject({
+          statusCode: 400,
+          message: 'La fecha de servicio debe ser anterior a las visitas técnicas existentes'
+        });
+      expect(mockExecute).toHaveBeenCalledTimes(2);
     });
 
     test('retorna 0 affectedRows si no se proporcionan campos', async () => {
@@ -219,7 +292,7 @@ describe('ordenModel', () => {
     test('retorna affectedRows cuando actualiza', async () => {
       mockExecute.mockResolvedValueOnce([{ affectedRows: 2 }]);
       
-      const res = await ordenModel.update(2, { estado: 'Finalizada' });
+      const res =       await ordenModel.update(2, { estado: 'completada' });
       
       expect(res.affectedRows).toBe(2);
     });

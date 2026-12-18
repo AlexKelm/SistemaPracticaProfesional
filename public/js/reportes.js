@@ -43,6 +43,8 @@ const technicianOptions = [];
 const clientOptions = [];
 let loadingOptions = false;
 let clientOptionsLoaded = false;
+let lastReportParams = null;
+let previousReportType = "ordenes";
 
 function localDateValue(date) {
   const year = date.getFullYear();
@@ -288,6 +290,11 @@ async function renderSpecificFilters() {
 
 function getRangeHint() {
   const type = document.getElementById("reportType").value;
+  const desde = document.getElementById("reportFrom").value;
+  const hasta = document.getElementById("reportTo").value;
+  if (type === "tecnicos" && !desde && !hasta) {
+    return "Sin rango de fechas se incluye todo el historial; podés limitarlo con Desde y Hasta.";
+  }
   const selector = document.querySelector('#reportSpecificFilters select[name="campoFecha"]');
   if (!selector) return "";
   const label = selector.options[selector.selectedIndex].textContent.toLowerCase();
@@ -295,6 +302,13 @@ function getRangeHint() {
     return `El rango se aplica a ${label}; al elegir creación de órdenes, las métricas de actividad se limitan a ese período.`;
   }
   return `El rango se aplica a ${label}.`;
+}
+
+function setDefaultReportRange() {
+  const today = new Date();
+  const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+  document.getElementById("reportFrom").value = localDateValue(firstDay);
+  document.getElementById("reportTo").value = localDateValue(today);
 }
 
 function formatCurrency(value) {
@@ -425,17 +439,26 @@ function renderReport(report) {
   renderStatistics(report);
   renderBreakdowns(report);
   renderTable(report);
-  const note = document.getElementById("reportLimitNote");
-  note.hidden = report.tipo !== "clientes";
-  if (report.tipo === "clientes") {
-    note.textContent = "Limitación del esquema: los reclamos no almacenan estado de resolución.";
-  }
+}
+
+function getReportParams() {
+  const params = new URLSearchParams();
+  new FormData(document.getElementById("reportFilters")).forEach((value, key) => {
+    if (String(value).trim() !== "") params.set(key, value);
+  });
+  return params;
+}
+
+function hideReportDownloads() {
+  document.getElementById("reportDownloads").hidden = true;
+  lastReportParams = null;
 }
 
 async function generateReport(event) {
   if (event) event.preventDefault();
   const form = document.getElementById("reportFilters");
   const errorMessage = document.getElementById("reportError");
+  hideReportDownloads();
   errorMessage.hidden = true;
   if (form.dataset.optionsReady === "false") {
     errorMessage.textContent = "No se pudieron cargar las opciones necesarias para este reporte.";
@@ -456,30 +479,74 @@ async function generateReport(event) {
     return;
   }
 
-  const params = new URLSearchParams();
-  new FormData(form).forEach((value, key) => {
-    if (String(value).trim() !== "") params.set(key, value);
-  });
+  const params = getReportParams();
   try {
     const response = await fetchWithAuth(`/api/reportes?${params.toString()}`);
     if (!response || !response.ok) {
       const result = response ? await response.json() : {};
       throw new Error(result.error || "No se pudo generar el reporte.");
     }
-    renderReport(await response.json());
+    const report = await response.json();
+    renderReport(report);
+    lastReportParams = new URLSearchParams(params);
+    document.getElementById("reportDownloads").hidden = false;
   } catch (error) {
     errorMessage.textContent = error.message || "No se pudo generar el reporte.";
     errorMessage.hidden = false;
   }
 }
 
+async function downloadReport(format) {
+  if (!lastReportParams) return;
+  const errorMessage = document.getElementById("reportError");
+  const button = document.getElementById(format === "pdf" ? "downloadPdf" : "downloadExcel");
+  errorMessage.hidden = true;
+  button.disabled = true;
+  try {
+    const response = await fetchWithAuth(
+      `/api/reportes/export?${new URLSearchParams(lastReportParams).toString()}&formato=${format}`
+    );
+    if (!response || !response.ok) {
+      const result = response ? await response.json() : {};
+      throw new Error(result.error || "No se pudo descargar el reporte.");
+    }
+
+    const blob = await response.blob();
+    const fallbackName = `reporte.${format === "pdf" ? "pdf" : "xlsx"}`;
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
+    const link = document.createElement("a");
+    const objectUrl = URL.createObjectURL(blob);
+    link.href = objectUrl;
+    link.download = filenameMatch ? filenameMatch[1] : fallbackName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  } catch (error) {
+    errorMessage.textContent = error.message || "No se pudo descargar el reporte.";
+    errorMessage.hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
-  const today = new Date();
-  const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-  document.getElementById("reportFrom").value = localDateValue(firstDay);
-  document.getElementById("reportTo").value = localDateValue(today);
+  setDefaultReportRange();
   document.getElementById("reportFilters").addEventListener("submit", generateReport);
+  document.getElementById("reportFilters").addEventListener("input", hideReportDownloads);
+  document.getElementById("reportFilters").addEventListener("change", hideReportDownloads);
   document.getElementById("reportType").addEventListener("change", async () => {
+    const reportType = document.getElementById("reportType").value;
+    const reportFrom = document.getElementById("reportFrom");
+    const reportTo = document.getElementById("reportTo");
+    if (reportType === "tecnicos") {
+      reportFrom.value = "";
+      reportTo.value = "";
+    } else if (previousReportType === "tecnicos" && !reportFrom.value && !reportTo.value) {
+      setDefaultReportRange();
+    }
+    previousReportType = reportType;
     await renderSpecificFilters();
     generateReport();
   });
@@ -488,6 +555,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       document.getElementById("reportRangeHint").textContent = getRangeHint();
     }
   });
+  document.getElementById("downloadPdf").addEventListener("click", () => downloadReport("pdf"));
+  document.getElementById("downloadExcel").addEventListener("click", () => downloadReport("excel"));
   document.getElementById("logoutBtn").addEventListener("click", logout);
   await renderSpecificFilters();
   generateReport();

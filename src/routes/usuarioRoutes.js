@@ -50,6 +50,9 @@ router.post("/", async (req, res) => {
     });
   } catch (err) {
     logger.error({ error: err.message }, "Error al crear usuario");
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
     res.status(500).json({ error: "Error al crear usuario" });
   }
 });
@@ -71,6 +74,9 @@ router.put("/:id", async (req, res) => {
     res.json({ message: "Usuario actualizado correctamente" });
   } catch (err) {
     logger.error({ error: err.message }, "Error al actualizar usuario");
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
     res.status(500).json({ error: "Error al actualizar usuario" });
   }
 });

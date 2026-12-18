@@ -42,8 +42,13 @@
           <button type="submit" class="btn-primary">Generar reporte</button>
         </form>
 
+        <div id="reportDownloads" class="report-downloads" hidden>
+          <span>Descargar reporte:</span>
+          <button id="downloadPdf" type="button" class="btn-secondary">PDF</button>
+          <button id="downloadExcel" type="button" class="btn-secondary">Excel</button>
+        </div>
+
         <p id="reportRangeHint" class="report-period-hint"></p>
-        <p id="reportLimitNote" class="report-note" hidden></p>
         <p id="reportError" class="report-error" role="alert" hidden></p>
 
         <div id="reportSummary" class="report-summary" aria-live="polite"></div>

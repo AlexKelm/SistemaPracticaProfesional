@@ -98,6 +98,7 @@ async function editarCliente(id) {
 // Guardar cliente (nuevo o editado)
 document.getElementById("formNuevoCliente").addEventListener("submit", async function(e) {
   e.preventDefault();
+  if (!this.reportValidity()) return;
   const razon_social = document.getElementById("inputRazonSocial").value;
   const cuit = document.getElementById("inputCuit").value;
   const telefono = document.getElementById("inputTelefono").value;
@@ -105,31 +106,31 @@ document.getElementById("formNuevoCliente").addEventListener("submit", async fun
   const nombre = document.getElementById("inputNombre").value;
   const apellido = document.getElementById("inputApellido").value;
 
-  if (!razon_social || !cuit) {
-    alert("La razón social y el CUIT son obligatorios.");
-    return;
-  }
-
   try {
+    let response;
     if (modoEdicion && clienteEditandoId) {
       // Editar cliente existente
-      await fetchWithAuth(`/api/clientes/${clienteEditandoId}`, {
+      response = await fetchWithAuth(`/api/clientes/${clienteEditandoId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ razon_social, cuit, telefono, email: mail, nombre, apellido })
       });
     } else {
       // Crear nuevo cliente
-      await fetchWithAuth("/api/clientes", {
+      response = await fetchWithAuth("/api/clientes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ razon_social, cuit, telefono, email: mail, nombre, apellido })
       });
     }
+    if (!response) return;
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "No se pudo guardar el cliente");
     cerrarModalCliente();
     cargarClientes();
   } catch (err) {
     console.error("Error al guardar cliente:", err);
+    alert(err.message || "No se pudo guardar el cliente.");
   } finally {
     modoEdicion = false;
     clienteEditandoId = null;

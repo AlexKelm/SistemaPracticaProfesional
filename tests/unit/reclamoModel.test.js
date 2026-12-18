@@ -75,6 +75,7 @@ describe("reclamoModel", () => {
 
     await expect(reclamoModel.create({
       detalles: "Revisar el equipo",
+      fecha: "2026-12-10",
       visita_tecnica_id: 99
     })).rejects.toMatchObject({ statusCode: 404 });
 
@@ -85,6 +86,16 @@ describe("reclamoModel", () => {
   test("rechaza crear un reclamo sin detalles", async () => {
     await expect(reclamoModel.create({ detalles: " " }))
       .rejects.toMatchObject({ statusCode: 400 });
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [{ detalles: "Reclamo", fecha: "2026-02-30" }, "fecha es obligatoria"],
+    [{ detalles: "x".repeat(401), fecha: "2026-12-10" }, "no puede superar 400 caracteres"],
+    [{ detalles: "Reclamo" }, "fecha es obligatoria"]
+  ])("rechaza un reclamo con fecha o longitud inválida", async (data, message) => {
+    await expect(reclamoModel.create(data))
+      .rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining(message) });
     expect(mockExecute).not.toHaveBeenCalled();
   });
 

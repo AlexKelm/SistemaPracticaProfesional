@@ -33,8 +33,8 @@ router.post("/", async (req, res) => {
     res.json({ message: "Tipo de servicio creado correctamente" });
   } catch (err) {
     console.error("Error al crear tipo de servicio:", err);
-    if (err.message === "Nombre es obligatorio") {
-      return res.status(400).json({ error: err.message });
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
     }
     res.status(500).json({ error: "Error al crear tipo de servicio" });
   }

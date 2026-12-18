@@ -268,9 +268,12 @@ CREATE TABLE `visita_tecnica` (
   `estado` varchar(30) NOT NULL DEFAULT 'programada',
   `observaciones` text DEFAULT NULL,
   `orden_servicio_id` int(11) NOT NULL,
+  `tecnico_id` int(11) NOT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_visita_orden` (`orden_servicio_id`),
-  CONSTRAINT `fk_visita_orden` FOREIGN KEY (`orden_servicio_id`) REFERENCES `orden_servicio` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+  KEY `idx_visita_tecnico` (`tecnico_id`),
+  CONSTRAINT `fk_visita_orden` FOREIGN KEY (`orden_servicio_id`) REFERENCES `orden_servicio` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_visita_tecnico` FOREIGN KEY (`tecnico_id`) REFERENCES `tecnico` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

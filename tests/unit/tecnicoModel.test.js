@@ -66,7 +66,22 @@ describe('tecnicoModel', () => {
 
   test('create valida campos obligatorios', async () => {
     await expect(tecnicoModel.create({ nombre: 'x' }))
-      .rejects.toThrow('Nombre y apellido son obligatorios');
+      .rejects.toThrow('Apellido es obligatorio');
+  });
+
+  test.each([
+    [{ email: "" }, "Email es obligatorio"],
+    [{ email: "sin-arroba" }, "dirección de correo válida"],
+    [{ telefono: "123" }, "Teléfono debe tener 10 dígitos"]
+  ])('create rechaza datos de contacto inválidos', async (changes, message) => {
+    await expect(tecnicoModel.create({
+      nombre: "Pedro",
+      apellido: "López",
+      email: "pedro@example.com",
+      telefono: "1123456789",
+      ...changes
+    })).rejects.toThrow(message);
+    expect(mockTransactionConnection.beginTransaction).not.toHaveBeenCalled();
   });
 
   test('create inserta persona y tecnico correctamente', async () => {
@@ -79,7 +94,7 @@ describe('tecnicoModel', () => {
       nombre: 'Pedro', 
       apellido: 'López',
       email: 'pedro@test.com',
-      telefono: '123456789'
+      telefono: '1123456789'
     });
     
     expect(mockExecute).toHaveBeenCalledTimes(2); // INSERT persona + INSERT tecnico
@@ -91,7 +106,12 @@ describe('tecnicoModel', () => {
   test('create revierte y libera la conexión si falla la inserción', async () => {
     mockExecute.mockRejectedValueOnce(new Error('Error de base de datos'));
 
-    await expect(tecnicoModel.create({ nombre: 'Pedro', apellido: 'López' }))
+    await expect(tecnicoModel.create({
+      nombre: 'Pedro',
+      apellido: 'López',
+      email: 'pedro@example.com',
+      telefono: '1123456789'
+    }))
       .rejects.toThrow('Error de base de datos');
 
     expect(mockTransactionConnection.rollback).toHaveBeenCalledTimes(1);
@@ -113,7 +133,7 @@ describe('tecnicoModel', () => {
     const res = await tecnicoModel.update(1, { 
       nombre: 'Carlos',
       email: 'carlos@test.com',
-      telefono: '987654321'
+      telefono: '9876543210'
     });
     
     expect(res.affectedRows).toBe(1);

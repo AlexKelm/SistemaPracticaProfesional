@@ -1,5 +1,6 @@
 const { getConnection, pool } = require("../config/db");
 const logger = require("../config/logger");
+const { requiredText, requiredEmail, requiredPhone } = require("../utils/fieldValidation");
 
 // Obtener todos los técnicos con sus datos de persona
 async function getAll() {
@@ -46,16 +47,14 @@ async function getById(id) {
 
 // Crear técnico (primero crea persona, luego técnico)
 async function create(data) {
+  const { nombre, apellido, email, telefono } = data || {};
+  const nombreValido = requiredText(nombre, "Nombre", 100);
+  const apellidoValido = requiredText(apellido, "Apellido", 100);
+  const emailValido = requiredEmail(email);
+  const telefonoValido = requiredPhone(telefono);
   const conn = await pool.getConnection();
   let transactionStarted = false;
   try {
-    const { nombre, apellido, email, telefono } = data || {};
-
-    // Validar obligatorios
-    if (!nombre || !apellido) {
-      throw new Error("Nombre y apellido son obligatorios");
-    }
-    
     // Iniciar transacción
     await conn.beginTransaction();
     transactionStarted = true;
@@ -63,7 +62,7 @@ async function create(data) {
     // 1) Crear persona del técnico
     const [personaResult] = await conn.execute(
       `INSERT INTO persona (nombre, apellido, email, telefono) VALUES (?, ?, ?, ?)`,
-      [nombre, apellido, email ?? null, telefono ?? null]
+      [nombreValido, apellidoValido, emailValido, telefonoValido]
     );
     const persona_id = personaResult.insertId;
 
@@ -94,6 +93,11 @@ async function update(id, data) {
   const conn = await getConnection();
   try {
     const { nombre, apellido, email, telefono } = data;
+
+    if (nombre !== undefined) requiredText(nombre, "Nombre", 100);
+    if (apellido !== undefined) requiredText(apellido, "Apellido", 100);
+    if (email !== undefined) requiredEmail(email);
+    if (telefono !== undefined) requiredPhone(telefono);
 
     // Obtener persona_id del técnico
     const [tecnicoRows] = await conn.execute(`SELECT persona_id FROM tecnico WHERE id = ?`, [id]);

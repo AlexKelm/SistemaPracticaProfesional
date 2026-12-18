@@ -1,4 +1,5 @@
 const { getConnection } = require("../config/db");
+const { requiredText } = require("../utils/fieldValidation");
 
 // Obtener todos los tipos de servicio
 async function getAll() {
@@ -16,14 +17,18 @@ async function getById(id) {
 
 // Crear tipo de servicio
 async function create(tipoServicio) {
-  const { nombre, descripcion } = tipoServicio;
-  if (!nombre) {
-    throw new Error("Nombre es obligatorio");
+  const { nombre, descripcion } = tipoServicio || {};
+  const nombreValido = requiredText(nombre, "Nombre", 100);
+  if (descripcion !== undefined && descripcion !== null &&
+      (typeof descripcion !== "string" || descripcion.length > 100)) {
+    const error = new Error("La descripción del tipo de servicio no puede superar 100 caracteres");
+    error.statusCode = 400;
+    throw error;
   }
   const conn = await getConnection();
   const [result] = await conn.execute(
     "INSERT INTO tipo_servicio (nombre, descripcion) VALUES (?, ?)",
-    [nombre, descripcion || null]
+    [nombreValido, descripcion || null]
   );
   return result;
 }

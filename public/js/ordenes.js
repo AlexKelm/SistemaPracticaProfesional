@@ -1,6 +1,21 @@
 const tablaOrdenes = document.getElementById("tablaOrdenes");
 let ordenesGlobal = [];
 let modoEdicion = { activo: false, id: null };
+let fechaServicioOriginal = null;
+
+function fechaLocalInput(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function fechaSiguiente(fecha) {
+  const [year, month, day] = fecha.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  date.setDate(date.getDate() + 1);
+  return fechaLocalInput(date);
+}
 
 function normalizarTextoBusqueda(texto) {
   return String(texto ?? "")
@@ -118,6 +133,11 @@ async function abrirModal() {
   document.getElementById("modalNuevaOrden").style.display = "flex";
   const titulo = document.getElementById("modalTitulo");
   titulo.textContent = modoEdicion.activo ? "Editar Orden" : "Nueva Orden";
+  const fechaServicioInput = document.getElementById("inputFechaServicio");
+  fechaServicioInput.required = !modoEdicion.activo;
+  fechaServicioInput.min = modoEdicion.activo
+    ? ""
+    : fechaSiguiente(fechaLocalInput(new Date()));
   reiniciarBusquedaCatalogos();
 
   // Cargar clientes
@@ -214,6 +234,7 @@ async function abrirModal() {
 // Mostrar modal de nueva orden (reset y abrir)
 async function nuevaOrden() {
   modoEdicion = { activo: false, id: null };
+  fechaServicioOriginal = null;
   document.getElementById("formNuevaOrden").reset();
   await abrirModal();
 }
@@ -223,6 +244,7 @@ function cerrarModal() {
   document.getElementById("modalNuevaOrden").style.display = "none";
   document.getElementById("formNuevaOrden").reset();
   modoEdicion = { activo: false, id: null };
+  fechaServicioOriginal = null;
 }
 
 // Guardar orden (creación o edición)
@@ -236,12 +258,20 @@ document.getElementById("formNuevaOrden").addEventListener("submit", async funct
   const prioridad = document.getElementById("selectPrioridad").value;
   const costo = document.getElementById("inputCosto").value;
   const fecha_creacion = document.getElementById("inputFechaCreacion").value;
-  const fecha_servicio = document.getElementById("inputFechaServicio").value || null;
+  const fechaServicioInput = document.getElementById("inputFechaServicio");
+  const fecha_servicio = fechaServicioInput.value || null;
 
   // Validación del cliente
   if (!cliente_id || cliente_id === '' || cliente_id === 'undefined') {
     alert("Por favor selecciona un cliente válido");
     console.error("❌ ID de cliente inválido:", cliente_id);
+    return;
+  }
+
+  const fechaServicioCambio = !modoEdicion.activo || fecha_servicio !== fechaServicioOriginal;
+  if (fechaServicioCambio && (!fecha_servicio || fecha_servicio <= fechaLocalInput(new Date()))) {
+    alert("La fecha de servicio debe ser posterior al día actual.");
+    fechaServicioInput.focus();
     return;
   }
 
@@ -274,6 +304,7 @@ document.getElementById("formNuevaOrden").addEventListener("submit", async funct
     cargarOrdenes();
   } catch (err) {
     console.error("Error al crear orden:", err);
+    alert(err.message || "No se pudo guardar la orden.");
   }
 });
 
@@ -300,9 +331,13 @@ async function editarOrden(id) {
     document.getElementById("selectEstado").value = estadoCapitalizado;
     document.getElementById("selectPrioridad").value = prioridadCapitalizada;
     // input type=date espera formato YYYY-MM-DD
-    const toDateInput = (iso) => iso ? new Date(iso).toISOString().slice(0,10) : "";
+    const toDateInput = (iso) => iso ? valorFechaVisita(iso) : "";
     document.getElementById("inputFechaCreacion").value = toDateInput(orden.fecha_creacion);
-    document.getElementById("inputFechaServicio").value = toDateInput(orden.fecha_servicio);
+    const fechaServicioInput = document.getElementById("inputFechaServicio");
+    fechaServicioOriginal = toDateInput(orden.fecha_servicio);
+    fechaServicioInput.value = fechaServicioOriginal;
+    fechaServicioInput.required = Boolean(fechaServicioOriginal);
+    fechaServicioInput.min = "";
   } catch (err) {
     console.error("Error al editar orden:", err);
   }
@@ -344,6 +379,8 @@ async function verOrden(id) {
 let ordenVisitaActual = null;
 let visitaEditandoId = null;
 let visitasOrdenActuales = [];
+let fechaServicioOrdenActual = null;
+let fechaVisitaOriginal = null;
 
 function valorFechaVisita(fecha) {
   if (!fecha) return "";
@@ -399,6 +436,7 @@ function mostrarListaVisitas(visitas, noCoincidencias = false) {
     detalles.className = "visita-item-detalles";
     detalles.append(
       campoDetalleVisita("Horario", [visita.hora_inicio, visita.hora_cierre].filter(Boolean).join(" - ")),
+      campoDetalleVisita("Técnico", visita.tecnico_nombre),
       campoDetalleVisita("Dirección", visita.direccion),
       campoDetalleVisita("Descripción", visita.descripcion),
       campoDetalleVisita("Observaciones", visita.observaciones)
@@ -427,6 +465,8 @@ async function gestionarVisitas(ordenId) {
   ordenVisitaActual = ordenId;
   visitaEditandoId = null;
   visitasOrdenActuales = [];
+  const orden = ordenesGlobal.find((item) => Number(item.id) === Number(ordenId));
+  fechaServicioOrdenActual = orden ? valorFechaVisita(orden.fecha_servicio) : null;
   document.getElementById("buscarVisita").value = "";
   document.querySelector(".visitas-searchbar").hidden = true;
   document.getElementById("tituloVisitas").textContent = `Visitas técnicas · Orden #${ordenId}`;
@@ -469,6 +509,7 @@ function filtrarVisitas() {
       visita.hora_cierre,
       visita.direccion,
       visita.descripcion,
+      visita.tecnico_nombre,
       visita.estado,
       visita.observaciones
     ];
@@ -483,14 +524,52 @@ function filtrarVisitas() {
   mostrarListaVisitas(coincidencias, texto.length > 0);
 }
 
-function abrirFormularioVisita(visita = null) {
+async function abrirFormularioVisita(visita = null) {
   const form = document.getElementById("formVisita");
   form.reset();
+  const estado = document.getElementById("estadoVisitas");
+  if (!visita && !fechaServicioOrdenActual) {
+    estado.textContent = "La orden debe tener una fecha de servicio antes de programar una visita.";
+    return;
+  }
+  estado.textContent = "Cargando técnicos...";
+  try {
+    const response = await fetchWithAuth("/api/tecnicos");
+    if (!response) return;
+    const tecnicos = await response.json();
+    if (!response.ok || !Array.isArray(tecnicos)) {
+      throw new Error(tecnicos.error || "No se pudieron cargar los técnicos.");
+    }
+    if (tecnicos.length === 0) {
+      throw new Error("No hay técnicos disponibles para asignar.");
+    }
+
+    const selector = document.getElementById("tecnicoVisita");
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.disabled = true;
+    placeholder.textContent = "Seleccione un técnico";
+    selector.replaceChildren(placeholder);
+    tecnicos.forEach((tecnico) => {
+      const option = document.createElement("option");
+      option.value = tecnico.id_tecnico;
+      option.textContent = `${tecnico.nombre} ${tecnico.apellido}`.trim();
+      selector.appendChild(option);
+    });
+  } catch (error) {
+    estado.textContent = error.message;
+    return;
+  }
+
   visitaEditandoId = visita ? visita.id_visita : null;
   document.getElementById("tituloFormularioVisita").textContent = visita ? `Editar visita #${visita.id_visita}` : "Nueva visita";
-  const hoy = new Date();
-  const fechaActual = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getDate()).padStart(2, "0")}`;
-  document.getElementById("fechaVisita").value = visita ? valorFechaVisita(visita.fecha_visita) : fechaActual;
+  const fechaVisitaInput = document.getElementById("fechaVisita");
+  fechaVisitaOriginal = visita ? valorFechaVisita(visita.fecha_visita) : null;
+  fechaVisitaInput.min = visita
+    ? fechaVisitaOriginal
+    : fechaSiguiente(fechaServicioOrdenActual);
+  fechaVisitaInput.value = visita ? fechaVisitaOriginal : fechaVisitaInput.min;
+  document.getElementById("tecnicoVisita").value = visita ? String(visita.tecnico_id) : "";
   document.getElementById("horaInicioVisita").value = visita?.hora_inicio || "";
   document.getElementById("horaCierreVisita").value = visita?.hora_cierre || "";
   document.getElementById("direccionVisita").value = visita?.direccion || "";
@@ -562,11 +641,22 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("modalVisitas").style.display = "none";
     cancelarFormularioVisita();
     ordenVisitaActual = null;
+    fechaServicioOrdenActual = null;
   });
   document.getElementById("formVisita").addEventListener("submit", async (event) => {
     event.preventDefault();
+    const fechaVisitaInput = document.getElementById("fechaVisita");
+    const fecha_visita = fechaVisitaInput.value;
+    const fechaVisitaCambio = visitaEditandoId === null || fecha_visita !== fechaVisitaOriginal;
+    if (fechaVisitaCambio && (!fechaServicioOrdenActual || fecha_visita <= fechaServicioOrdenActual)) {
+      document.getElementById("estadoVisitas").textContent =
+        "La fecha de la visita debe ser posterior a la fecha del servicio.";
+      fechaVisitaInput.focus();
+      return;
+    }
     const payload = {
-      fecha_visita: document.getElementById("fechaVisita").value,
+      fecha_visita,
+      tecnico_id: document.getElementById("tecnicoVisita").value,
       hora_inicio: document.getElementById("horaInicioVisita").value || null,
       hora_cierre: document.getElementById("horaCierreVisita").value || null,
       direccion: document.getElementById("direccionVisita").value,

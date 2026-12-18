@@ -83,12 +83,12 @@ describe('usuarioModel', () => {
     test('crea usuario con rol por defecto (empleado)', async () => {
       mockExecute.mockResolvedValueOnce([{ insertId: 6, affectedRows: 1 }]);
 
-      const result = await usuarioModel.create('empleado1', 'pass');
+      const result = await usuarioModel.create('empleado1', 'password123');
 
       expect(result.insertId).toBe(6);
       expect(mockExecute).toHaveBeenCalledWith(
         'INSERT INTO usuario (usuario, password, rol, activo) VALUES (?, ?, ?, 1)',
-        ['empleado1', 'hashed_pass', 'empleado']
+        ['empleado1', 'hashed_password123', 'empleado']
       );
     });
 
@@ -98,6 +98,18 @@ describe('usuarioModel', () => {
       await usuarioModel.create('user', 'mypassword', 'empleado');
 
       expect(bcrypt.hash).toHaveBeenCalledWith('mypassword', 10);
+    });
+
+    test.each([
+      ["", "password123", "empleado", "Usuario es obligatorio"],
+      ["x".repeat(51), "password123", "empleado", "Usuario no puede superar 50 caracteres"],
+      ["nuevo_user", "short", "empleado", "al menos 8 caracteres"],
+      ["nuevo_user", "😀".repeat(19), "empleado", "no puede superar 72 bytes"],
+      ["nuevo_user", "password123", "invalid", "rol seleccionado no es válido"]
+    ])('rechaza datos de usuario inválidos', async (username, password, role, message) => {
+      await expect(usuarioModel.create(username, password, role)).rejects.toThrow(message);
+      expect(mockExecute).not.toHaveBeenCalled();
+      expect(bcrypt.hash).not.toHaveBeenCalled();
     });
   });
 

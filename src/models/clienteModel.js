@@ -1,5 +1,11 @@
-const { getConnection } = require("../config/db");
+const { getConnection, pool } = require("../config/db");
 const logger = require("../config/logger");
+const {
+  requiredText,
+  requiredEmail,
+  requiredCuit,
+  requiredPhone
+} = require("../utils/fieldValidation");
 
 // Obtener todos los clientes con sus datos de persona
 async function getAll() {
@@ -48,22 +54,24 @@ async function getById(id) {
 
 // Crear cliente (primero crea persona, luego cliente)
 async function create(data) {
-  const conn = await getConnection();
+  const input = data || {};
+  const razon_social = requiredText(input.razon_social, "Razón social", 200);
+  const cuit = requiredCuit(input.cuit);
+  const nombre = requiredText(input.nombre, "Nombre de referencia", 100);
+  const apellido = requiredText(input.apellido, "Apellido de referencia", 100);
+  const telefono = requiredPhone(input.telefono);
+  const email = requiredEmail(input.email);
+  const conn = await pool.getConnection();
+  let transactionStarted = false;
   try {
-    const { razon_social, cuit, nombre, apellido, telefono, email } = data;
-    
-    // Validar obligatorios
-    if (!razon_social || !cuit) {
-      throw new Error("Razón social y CUIT son obligatorios");
-    }
-
     // Iniciar transacción para garantizar la atomicidad
     await conn.beginTransaction();
+    transactionStarted = true;
 
     // 1) Crear persona del cliente
     const [personaResult] = await conn.execute(
       `INSERT INTO persona (nombre, apellido, email, telefono) VALUES (?, ?, ?, ?)`,
-      [nombre && nombre.trim() ? nombre : null, apellido && apellido.trim() ? apellido : null, email && email.trim() ? email : null, telefono && telefono.trim() ? telefono : null]
+      [nombre, apellido, email, telefono]
     );
     const persona_id = personaResult.insertId;
 
@@ -74,9 +82,16 @@ async function create(data) {
     );
     
     await conn.commit();
+    transactionStarted = false;
     return result;
   } catch (error) {
-    await conn.rollback();
+    if (transactionStarted) {
+      try {
+        await conn.rollback();
+      } catch (rollbackError) {
+        error.rollbackError = rollbackError.message;
+      }
+    }
     throw error;
   } finally {
     // Asegurar que la conexión se libere al pool (si aplica en tu driver)
@@ -89,6 +104,13 @@ async function update(id, data) {
   const conn = await getConnection();
   try {
     const { razon_social, cuit, nombre, apellido, telefono, email } = data;
+
+    if (razon_social !== undefined) requiredText(razon_social, "Razón social", 200);
+    if (cuit !== undefined) requiredCuit(cuit);
+    if (nombre !== undefined) requiredText(nombre, "Nombre de referencia", 100);
+    if (apellido !== undefined) requiredText(apellido, "Apellido de referencia", 100);
+    if (telefono !== undefined) requiredPhone(telefono);
+    if (email !== undefined) requiredEmail(email);
 
     // 1) Obtener persona_id del cliente
     const [clienteRows] = await conn.execute(`SELECT persona_id FROM cliente WHERE id = ?`, [id]);

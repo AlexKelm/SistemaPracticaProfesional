@@ -65,6 +65,15 @@ function cerrarModalUsuario() {
 let modoEdicion = false;
 let usuarioEditandoId = null;
 
+async function verificarRespuesta(response, mensajePredeterminado) {
+  if (!response) return false;
+  if (!response.ok) {
+    const result = await response.json();
+    throw new Error(result.error || mensajePredeterminado);
+  }
+  return true;
+}
+
 // Mostrar modal para editar usuario
 async function editarUsuario(id) {
   try {
@@ -94,6 +103,7 @@ async function editarUsuario(id) {
 // Guardar usuario (nuevo o editado)
 document.getElementById("formNuevoUsuario").addEventListener("submit", async function(e) {
   e.preventDefault();
+  if (!this.reportValidity()) return;
   const usuario = document.getElementById("inputUsuario").value;
   const password = document.getElementById("inputPassword").value;
   const rol = document.getElementById("inputRol").value;
@@ -112,11 +122,12 @@ document.getElementById("formNuevoUsuario").addEventListener("submit", async fun
         body.password = password; // Solo incluir password si se proporcionó
       }
       
-      await fetchWithAuth(`/api/usuarios/${usuarioEditandoId}`, {
+      const response = await fetchWithAuth(`/api/usuarios/${usuarioEditandoId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
       });
+      if (!await verificarRespuesta(response, "No se pudo actualizar el usuario")) return;
     } else {
       // Crear nuevo usuario
       if (!password) {
@@ -124,17 +135,18 @@ document.getElementById("formNuevoUsuario").addEventListener("submit", async fun
         return;
       }
       
-      await fetchWithAuth("/api/usuarios", {
+      const response = await fetchWithAuth("/api/usuarios", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ usuario, password, rol })
       });
+      if (!await verificarRespuesta(response, "No se pudo crear el usuario")) return;
     }
     cerrarModalUsuario();
     cargarUsuarios();
   } catch (err) {
     console.error("Error al guardar usuario:", err);
-    alert("Error al guardar usuario. Ver consola para detalles.");
+    alert(err.message || "Error al guardar usuario.");
   } finally {
     modoEdicion = false;
     usuarioEditandoId = null;

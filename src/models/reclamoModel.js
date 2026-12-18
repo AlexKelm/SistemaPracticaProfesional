@@ -15,6 +15,12 @@ function normalizeVisitId(value) {
   return id;
 }
 
+function isValidDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 async function validateVisitAssociation(conn, reclamoId, visitId) {
   if (visitId === null) return;
 
@@ -78,22 +84,27 @@ async function getById(id) {
 
 // Crear reclamo
 async function create(data) {
+  const input = data || {};
+  const { detalles, fecha } = input;
+  if (typeof detalles !== "string" || !detalles.trim()) {
+    throw validationError("detalles es obligatorio");
+  }
+  if (detalles.trim().length > 400) {
+    throw validationError("detalles no puede superar 400 caracteres");
+  }
+  if (!isValidDate(fecha)) {
+    throw validationError("fecha es obligatoria y debe ser una fecha válida");
+  }
+  const visitaId = normalizeVisitId(input.visita_tecnica_id);
   const conn = await getConnection();
   try {
-    const { detalles, fecha } = data || {};
-    if (typeof detalles !== "string" || !detalles.trim()) {
-      throw validationError("detalles es obligatorio");
-    }
-    const visitaId = normalizeVisitId(data && data.visita_tecnica_id);
     await validateVisitAssociation(conn, null, visitaId);
 
     return await conn.execute(
       `INSERT INTO reclamos (detalles, fecha, visita_tecnica_id)
        VALUES (?, ?, ?)`,
-      [detalles.trim(), fecha || new Date(), visitaId]
+      [detalles.trim(), fecha, visitaId]
     );
-  } catch (error) {
-    throw error;
   } finally {
     if (conn.release) conn.release();
   }
@@ -110,10 +121,19 @@ async function update(id, data) {
       if (typeof detalles !== "string" || !detalles.trim()) {
         throw validationError("detalles debe ser texto no vacío");
       }
+      if (detalles.trim().length > 400) {
+        throw validationError("detalles no puede superar 400 caracteres");
+      }
       updates.push("detalles = ?");
       valores.push(detalles.trim());
     }
-    if (fecha !== undefined) { updates.push('fecha = ?'); valores.push(fecha); }
+    if (fecha !== undefined) {
+      if (!isValidDate(fecha)) {
+        throw validationError("fecha debe tener formato YYYY-MM-DD y ser válida");
+      }
+      updates.push('fecha = ?');
+      valores.push(fecha);
+    }
     if (data && Object.prototype.hasOwnProperty.call(data, "visita_tecnica_id")) {
       const visitaId = normalizeVisitId(data.visita_tecnica_id);
       const [existing] = await conn.execute(

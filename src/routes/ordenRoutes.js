@@ -29,6 +29,10 @@ router.post("/", async (req, res) => {
       data: req.body, 
       user: req.user ? { id: req.user.id, username: req.user.username } : undefined 
     }, "Error al crear orden");
+
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
     
     // Mejor manejo de errores de FK
     if (err.code === 'ER_NO_REFERENCED_ROW_2') {
@@ -58,6 +62,9 @@ router.put("/:id", async (req, res) => {
     res.json({ message: "Orden actualizada correctamente" });
   } catch (err) {
     logger.error({ error: err.message }, "Error al actualizar orden");
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
     res.status(500).json({ error: "Error al actualizar orden" });
   }
 });

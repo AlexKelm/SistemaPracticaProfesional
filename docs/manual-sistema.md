@@ -85,6 +85,34 @@ Las rutas de páginas se sirven en URLs como `/login`, `/dashboard`, `/clientes`
 `/tecnicos`, `/ordenes`, `/reclamos`, `/agenda`, `/reportes` y `/usuarios`.
 Los endpoints API se agrupan bajo `/api/`.
 
+### Validación de formularios
+
+Los formularios limitan los campos en el navegador y la API vuelve a validar los
+datos antes de guardarlos. Las entradas inválidas se responden con HTTP 400.
+
+- **Clientes:** razón social (máximo 200 caracteres), CUIT de 11 dígitos
+  (admite el formato `20-12345678-9`), nombre y apellido de referencia (máximo
+  100), correo obligatorio y válido (máximo 100) y teléfono obligatorio con 10
+  dígitos locales. El teléfono admite separadores y los prefijos `+54`, `+54 9`
+  o `+54 0`.
+- **Técnicos:** nombre, apellido, correo y teléfono son obligatorios; se aplican
+  los mismos límites de longitud y formato que a los datos de contacto del cliente.
+- **Órdenes:** cliente, tipo de servicio, técnico y fechas válidas; la fecha del
+  servicio debe ser posterior al día actual. El estado y la prioridad deben
+  pertenecer a las opciones del sistema. El costo no puede ser negativo, superar
+  `99999999.99` ni tener más de dos decimales; las observaciones admiten hasta
+  2000 caracteres.
+- **Visitas técnicas:** fecha, técnico y estado válidos; dirección de hasta 255
+  caracteres y descripción y observaciones de hasta 2000. Si se indican ambas
+  horas, el cierre debe ser posterior al inicio.
+- **Reclamos:** detalle obligatorio de hasta 400 caracteres, fecha válida y
+  vínculo opcional con una visita técnica.
+- **Usuarios:** nombre de usuario obligatorio de hasta 50 caracteres y rol
+  permitido. La contraseña debe tener al menos 8 caracteres y no superar los
+  72 bytes que admite bcrypt.
+- **Tipos de servicio:** nombre obligatorio de hasta 100 caracteres; la
+  descripción, si se envía, admite hasta 100.
+
 ## 4. Tecnologías y dependencias
 
 Las versiones indicadas son las declaradas en `package.json`; el archivo

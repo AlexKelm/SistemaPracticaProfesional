@@ -68,11 +68,11 @@
       <form id="formNuevoUsuario">
         <div class="form-group">
           <label>Usuario:</label>
-          <input type="text" id="inputUsuario" required>
+          <input type="text" id="inputUsuario" maxlength="50" required>
         </div>
         <div class="form-group" id="passwordGroup">
           <label>Contraseña:</label>
-          <input type="password" id="inputPassword" placeholder="Dejar vacío para no cambiar">
+          <input type="password" id="inputPassword" minlength="8" maxlength="72" placeholder="Dejar vacío para no cambiar">
         </div>
         <div class="form-group">
           <label>Rol:</label>

@@ -37,8 +37,8 @@ router.post("/", async (req, res) => {
     res.json({ message: "Cliente creado correctamente" });
   } catch (err) {
     logger.error({ error: err.message }, "Error al crear cliente");
-    if (err.message === "Razón social y CUIT son obligatorios") {
-      return res.status(400).json({ error: err.message });
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
     }
     res.status(500).json({ error: "Error al crear cliente" });
   }
@@ -54,6 +54,9 @@ router.put("/:id", async (req, res) => {
     res.json({ message: "Cliente actualizado correctamente" });
   } catch (err) {
     logger.error({ error: err.message }, "Error al actualizar cliente");
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
     res.status(500).json({ error: "Error al actualizar cliente" });
   }
 });

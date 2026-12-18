@@ -134,4 +134,22 @@ describe("reportesModel", () => {
     });
     expect(mockRelease).toHaveBeenCalledTimes(1);
   });
+
+  test("incluye todo el historial del técnico cuando no se especifican fechas", async () => {
+    mockExecute.mockResolvedValueOnce([[
+      { tecnico_id: 2, ordenes_asignadas: 3, visitas_realizadas: 4 }
+    ]]);
+
+    const report = await reportesModel.getReport({ tipo: "tecnicos", campoFecha: "fecha_visita" });
+    const [query, values] = mockExecute.mock.calls[0];
+
+    expect(query).not.toContain("EXISTS (SELECT 1 FROM visita_tecnica v2");
+    expect(query).not.toContain("v.fecha_visita >= ?");
+    expect(values).toEqual([]);
+    expect(report.metricas).toMatchObject({
+      ordenes_asignadas: 3,
+      visitas_realizadas: 4
+    });
+    expect(mockRelease).toHaveBeenCalledTimes(1);
+  });
 });

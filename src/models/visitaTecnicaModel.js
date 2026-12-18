@@ -22,6 +22,28 @@ function isValidDate(value) {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+function dateOnly(value) {
+  if (value instanceof Date) {
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    const day = String(value.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+  if (typeof value !== "string") return null;
+  const normalized = value.slice(0, 10);
+  return isValidDate(normalized) ? normalized : null;
+}
+
+function validateVisitAfterService(visitDate, serviceDate) {
+  const normalizedServiceDate = dateOnly(serviceDate);
+  if (!normalizedServiceDate) {
+    throw validationError("La orden debe tener una fecha de servicio antes de programar visitas");
+  }
+  if (visitDate <= normalizedServiceDate) {
+    throw validationError("La fecha de la visita debe ser posterior a la fecha del servicio");
+  }
+}
+
 function validateText(value, field, maxLength) {
   if (value === undefined || value === null) return value;
   if (typeof value !== "string") throw validationError(`${field} debe ser texto`);
@@ -55,11 +77,17 @@ function normalizeVisit(data, creating) {
     throw validationError("fecha_visita es obligatoria");
   }
 
+  if (data.tecnico_id !== undefined) {
+    visita.tecnico_id = validateId(data.tecnico_id, "tecnico_id");
+  } else if (creating) {
+    throw validationError("tecnico_id es obligatorio");
+  }
+
   if (data.hora_inicio !== undefined) visita.hora_inicio = validateTime(data.hora_inicio, "hora_inicio");
   if (data.hora_cierre !== undefined) visita.hora_cierre = validateTime(data.hora_cierre, "hora_cierre");
   if (data.direccion !== undefined) visita.direccion = validateText(data.direccion, "direccion", 255);
-  if (data.descripcion !== undefined) visita.descripcion = validateText(data.descripcion, "descripcion");
-  if (data.observaciones !== undefined) visita.observaciones = validateText(data.observaciones, "observaciones");
+  if (data.descripcion !== undefined) visita.descripcion = validateText(data.descripcion, "descripcion", 2000);
+  if (data.observaciones !== undefined) visita.observaciones = validateText(data.observaciones, "observaciones", 2000);
 
   if (data.estado !== undefined) {
     if (!ESTADOS_VISITA.includes(data.estado)) {
@@ -70,6 +98,10 @@ function normalizeVisit(data, creating) {
     visita.estado = "programada";
   }
 
+  if (visita.hora_inicio && visita.hora_cierre && visita.hora_cierre <= visita.hora_inicio) {
+    throw validationError("hora_cierre debe ser posterior a hora_inicio");
+  }
+
   if (!creating && Object.keys(visita).length === 0) {
     throw validationError("Debe indicarse al menos un campo para actualizar");
   }
@@ -77,11 +109,22 @@ function normalizeVisit(data, creating) {
 }
 
 async function ensureOrderExists(conn, orderId) {
-  const [rows] = await conn.execute("SELECT id FROM orden_servicio WHERE id = ?", [orderId]);
+  const [rows] = await conn.execute(
+    "SELECT id, fecha_servicio FROM orden_servicio WHERE id = ?",
+    [orderId]
+  );
   if (!rows.length) {
     const error = new Error("Orden no encontrada");
     error.statusCode = 404;
     throw error;
+  }
+  return rows[0];
+}
+
+async function ensureTechnicianExists(conn, technicianId) {
+  const [rows] = await conn.execute("SELECT id FROM tecnico WHERE id = ?", [technicianId]);
+  if (!rows.length) {
+    throw validationError("El técnico asignado no existe");
   }
 }
 
@@ -90,10 +133,13 @@ async function getAll() {
   try {
     const [rows] = await conn.execute(
       `SELECT v.id AS id_visita, v.fecha_visita, v.estado, v.orden_servicio_id,
+              v.tecnico_id, CONCAT_WS(' ', pt.nombre, pt.apellido) AS tecnico_nombre,
               c.razon_social
        FROM visita_tecnica v
        JOIN orden_servicio o ON o.id = v.orden_servicio_id
        JOIN cliente c ON c.id = o.cliente_id
+       JOIN tecnico t ON t.id = v.tecnico_id
+       JOIN persona pt ON pt.id = t.persona_id
        ORDER BY v.fecha_visita DESC, v.id DESC`
     );
     return rows;
@@ -107,13 +153,16 @@ async function getByOrder(orderId) {
   const conn = await getConnection();
   await ensureOrderExists(conn, normalizedOrderId);
   const [rows] = await conn.execute(
-    `SELECT id AS id_visita, fecha_visita,
-            TIME_FORMAT(hora_inicio, '%H:%i') AS hora_inicio,
-            TIME_FORMAT(hora_cierre, '%H:%i') AS hora_cierre,
-            direccion, descripcion, estado, observaciones, orden_servicio_id
-     FROM visita_tecnica
-     WHERE orden_servicio_id = ?
-     ORDER BY fecha_visita, hora_inicio, id`,
+    `SELECT v.id AS id_visita, v.fecha_visita,
+            TIME_FORMAT(v.hora_inicio, '%H:%i') AS hora_inicio,
+            TIME_FORMAT(v.hora_cierre, '%H:%i') AS hora_cierre,
+            v.direccion, v.descripcion, v.estado, v.observaciones, v.orden_servicio_id,
+            v.tecnico_id, CONCAT_WS(' ', p.nombre, p.apellido) AS tecnico_nombre
+     FROM visita_tecnica v
+     JOIN tecnico t ON t.id = v.tecnico_id
+     JOIN persona p ON p.id = t.persona_id
+     WHERE v.orden_servicio_id = ?
+     ORDER BY v.fecha_visita, v.hora_inicio, v.id`,
     [normalizedOrderId]
   );
   return rows;
@@ -123,11 +172,13 @@ async function create(orderId, data) {
   const normalizedOrderId = validateId(orderId, "ordenId");
   const visita = normalizeVisit(data, true);
   const conn = await getConnection();
-  await ensureOrderExists(conn, normalizedOrderId);
+  const order = await ensureOrderExists(conn, normalizedOrderId);
+  validateVisitAfterService(visita.fecha_visita, order.fecha_servicio);
+  await ensureTechnicianExists(conn, visita.tecnico_id);
   const [result] = await conn.execute(
     `INSERT INTO visita_tecnica
-       (fecha_visita, hora_inicio, hora_cierre, direccion, descripcion, estado, observaciones, orden_servicio_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (fecha_visita, hora_inicio, hora_cierre, direccion, descripcion, estado, observaciones, orden_servicio_id, tecnico_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       visita.fecha_visita,
       visita.hora_inicio ?? null,
@@ -136,7 +187,8 @@ async function create(orderId, data) {
       visita.descripcion ?? null,
       visita.estado,
       visita.observaciones ?? null,
-      normalizedOrderId
+      normalizedOrderId,
+      visita.tecnico_id
     ]
   );
   return result;
@@ -148,6 +200,7 @@ async function update(orderId, visitId, data) {
   const visita = normalizeVisit(data, false);
   const columns = {
     fecha_visita: "fecha_visita",
+    tecnico_id: "tecnico_id",
     hora_inicio: "hora_inicio",
     hora_cierre: "hora_cierre",
     direccion: "direccion",
@@ -159,10 +212,22 @@ async function update(orderId, visitId, data) {
   const values = Object.values(visita);
   const conn = await getConnection();
   const [existing] = await conn.execute(
-    "SELECT id FROM visita_tecnica WHERE id = ? AND orden_servicio_id = ?",
+    `SELECT v.id, v.fecha_visita, o.fecha_servicio
+     FROM visita_tecnica v
+     JOIN orden_servicio o ON o.id = v.orden_servicio_id
+     WHERE v.id = ? AND v.orden_servicio_id = ?`,
     [normalizedVisitId, normalizedOrderId]
   );
   if (!existing.length) return null;
+  if (visita.fecha_visita !== undefined) {
+    const currentVisitDate = dateOnly(existing[0].fecha_visita);
+    if (visita.fecha_visita !== currentVisitDate) {
+      validateVisitAfterService(visita.fecha_visita, existing[0].fecha_servicio);
+    }
+  }
+  if (visita.tecnico_id !== undefined) {
+    await ensureTechnicianExists(conn, visita.tecnico_id);
+  }
 
   values.push(normalizedVisitId, normalizedOrderId);
   const [result] = await conn.execute(
